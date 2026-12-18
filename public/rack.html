@@ -116,66 +116,64 @@
 <div id="top" class="hud">
   <div class="tophead">
     <div class="ttl"><h1 id="labName">Memuat lab…</h1><div class="meta" id="labMeta"></div></div>
-    <button id="btnCollapse" class="ico" title="Lipat / buka toolbar">▾</button>
+    <button id="btnLang" class="ico" data-i18n-title title="Ganti bahasa">EN</button>
+    <button id="btnCollapse" class="ico" data-i18n-title title="Lipat / buka toolbar">▾</button>
   </div>
   <div class="btns" id="mainBtns">
-    <button id="btnReset" title="Kembali ke sudut pandang awal">⟲ Kamera</button>
-    <button id="btnBack" style="display:none" title="Kembali ke sudut pandang sebelum fokus (Esc)">◀ Kembali</button>
-    <button id="btnView" title="Ganti tampilan: ruangan / isometrik">▣ Ruangan</button>
-    <button id="btnDevices" title="Daftar perangkat: cari, fokus, power, console">☰ Perangkat</button>
-    <button id="btnEdit" title="Geser perangkat antar slot dan rak">✥ Edit rak</button>
-    <button id="btnDesign" title="Buka/buat lab, tambah atau hapus perangkat">✎ Desain</button>
-    <button id="btnLabels" title="Mode label kabel">Label: ujung</button>
-    <button id="btnCables" title="Mode rute kabel">Kabel: rapi</button>
-    <button id="btnReload" class="ico" title="Muat ulang topologi dari PNETLab">↻</button>
-    <button id="btnHelp" class="ico" title="Bantuan">?</button>
-    <a id="lnkPanel" href="./" target="_blank"><button class="ico" title="Panel uji">⚙</button></a>
-    <button id="btnTile" style="display:none" title="Susun semua jendela console berdampingan">▦ Susun console</button>
-    <button id="btnCloseAll" style="display:none" title="Tutup semua jendela console">✕ Console</button>
+    <button id="btnReset" data-i18n data-i18n-title title="Kembali ke sudut pandang awal">⟲ Kamera</button>
+    <button id="btnBack" style="display:none" data-i18n data-i18n-title title="Kembali ke sudut pandang sebelum fokus (Esc)">◀ Kembali</button>
+    <button id="btnView" data-i18n-title title="Ganti tampilan: ruangan / isometrik">▣ Ruangan</button>
+    <button id="btnDevices" data-i18n data-i18n-title title="Daftar perangkat: cari, fokus, power, console">☰ Perangkat</button>
+    <button id="btnEdit" data-i18n-title title="Geser perangkat antar slot dan rak">✥ Edit rak</button>
+    <button id="btnDesign" data-i18n-title title="Buka/buat lab, tambah atau hapus perangkat">✎ Desain</button>
+    <button id="btnLabels" data-i18n-title title="Mode label kabel">Label: ujung</button>
+    <button id="btnCables" data-i18n-title title="Mode rute kabel">Kabel: rapi</button>
+    <button id="btnReload" class="ico" data-i18n-title title="Muat ulang topologi dari PNETLab">↻</button>
+    <button id="btnHelp" class="ico" data-i18n-title title="Bantuan">?</button>
+    <a id="lnkPanel" href="./" target="_blank"><button class="ico" data-i18n-title title="Panel uji">⚙</button></a>
+    <button id="btnTile" style="display:none" data-i18n data-i18n-title title="Susun semua jendela console berdampingan">▦ Susun console</button>
+    <button id="btnCloseAll" style="display:none" data-i18n data-i18n-title title="Tutup semua jendela console">✕ Console</button>
   </div>
   <div class="btns" id="editBtns" style="display:none">
-    <button id="btnAddRack">+ Tambah rak</button>
-    <button id="btnDelRack">− Hapus rak terakhir</button>
-    <button id="btnResetLayout">Reset layout</button>
+    <button data-i18n id="btnAddRack">+ Tambah rak</button>
+    <button data-i18n id="btnDelRack">− Hapus rak terakhir</button>
+    <button data-i18n id="btnResetLayout">Reset layout</button>
   </div>
   <div class="meta" id="saveState" style="margin-top:6px"></div>
 </div>
 
 <div id="mode" class="hud"></div>
 <div id="portPick" class="hud">
-  <div class="pp-head"><span>Sambungkan <b id="ppFrom"></b> ke:</span><button id="ppCancel" title="Batal (Esc)">✕</button></div>
-  <input id="ppSearch" placeholder="cari perangkat…">
+  <div class="pp-head"><span><span data-i18n>Sambungkan</span> <b id="ppFrom"></b> <span data-i18n>ke:</span></span><button id="ppCancel" data-i18n-title title="Batal (Esc)">✕</button></div>
+  <input id="ppSearch" data-i18n-ph placeholder="cari perangkat…">
   <div id="ppList"></div>
 </div>
 
 <div id="help" class="hud">
-  <button id="helpClose" class="ico" title="Tutup bantuan">✕</button>
-  <b>Klik port kosong</b>, lalu pilih port tujuan di daftar kanan (atau klik di dekat port tujuan) untuk colok kabel ·
-  <b>Klik kabel</b> untuk cabut · <b>Klik tombol power</b> untuk start/stop ·
-  <b>Klik port CON</b> (biru) / layar laptop untuk console · <b>Klik dua kali</b> perangkat untuk fokus ·
-  <b>Esc</b> batal / kembali · drag = putar, scroll = zoom
-  <div class="legend"><span><i style="background:#3fb950"></i>menyala</span><span><i style="background:#d29922"></i>sedang start/stop</span><span><i style="background:#4b5563"></i>mati</span></div>
+  <button id="helpClose" class="ico" data-i18n-title title="Tutup bantuan">✕</button>
+  <div id="helpText"></div>
+  <div class="legend"><span><i style="background:#3fb950"></i><span data-i18n>menyala</span></span><span><i style="background:#d29922"></i><span data-i18n>sedang start/stop</span></span><span><i style="background:#4b5563"></i><span data-i18n>mati</span></span></div>
 </div>
 
 <div id="devPanel" class="hud">
-  <div class="pp-head"><b>Perangkat</b><span class="meta" id="devCount"></span><button id="devClose" class="ico" title="Tutup">✕</button></div>
-  <input id="devSearch" placeholder="cari perangkat…">
+  <div class="pp-head"><b data-i18n>Perangkat</b><span class="meta" id="devCount"></span><button id="devClose" class="ico" data-i18n-title title="Tutup">✕</button></div>
+  <input id="devSearch" data-i18n-ph placeholder="cari perangkat…">
   <div id="devRows"></div>
 </div>
 
 <div id="design" class="hud">
-  <h2>Mode desain</h2>
-  <div class="meta">Lab aktif: <b id="dsLab">-</b></div>
-  <label>Buka lab · folder <b id="dsFolder">/</b></label>
-  <div class="row"><select id="dsLabs"></select><button id="dsOpen">Buka</button></div>
-  <label>Buat lab baru (kosong) di folder ini</label>
-  <div class="row"><input id="dsNewName" placeholder="NAMA_LAB_BARU"><button id="dsCreate">Buat</button></div>
+  <h2 data-i18n>Mode desain</h2>
+  <div class="meta"><span data-i18n>Lab aktif:</span> <b id="dsLab">-</b></div>
+  <label><span data-i18n>Buka lab · folder</span> <b id="dsFolder">/</b></label>
+  <div class="row"><select id="dsLabs"></select><button data-i18n id="dsOpen">Buka</button></div>
+  <label data-i18n>Buat lab baru (kosong) di folder ini</label>
+  <div class="row"><input id="dsNewName" data-i18n-ph placeholder="NAMA_LAB_BARU"><button data-i18n id="dsCreate">Buat</button></div>
   <hr>
-  <label>Katalog perangkat</label>
-  <input id="dsSearch" placeholder="cari template… (iol, vpcs, linux)">
+  <label data-i18n>Katalog perangkat</label>
+  <input id="dsSearch" data-i18n-ph placeholder="cari template… (iol, vpcs, linux)">
   <div id="dsList"></div>
-  <label>Nama perangkat (opsional)</label>
-  <input id="dsNodeName" placeholder="mis. R1, SW-CORE, PC1">
+  <label data-i18n>Nama perangkat (opsional)</label>
+  <input id="dsNodeName" data-i18n-ph placeholder="mis. R1, SW-CORE, PC1">
   <div class="meta" id="dsHint" style="margin-top:8px">Pilih template, lalu klik slot kosong di rak.</div>
   <hr>
   <div id="dsSel" class="meta">Klik perangkat di rak untuk memilihnya.</div>
@@ -187,11 +185,11 @@
 <div id="consoles"></div>
 
 <div id="login" class="hud">
-  <h2>Belum login ke PNETLab</h2>
-  <p id="loginMsg">Login dulu di panel uji (username, password, captcha), lalu kembali ke sini.</p>
+  <h2 data-i18n>Belum login ke PNETLab</h2>
+  <p id="loginMsg" data-i18n>Login dulu di panel uji (username, password, captcha), lalu kembali ke sini.</p>
   <div style="display:flex; gap:8px">
-    <a id="loginLink" href="./" target="_blank"><button class="primary">Login PNETLab</button></a>
-    <button id="btnRetry">Saya sudah login</button>
+    <a id="loginLink" href="./" target="_blank"><button data-i18n class="primary">Login PNETLab</button></a>
+    <button data-i18n id="btnRetry">Saya sudah login</button>
   </div>
 </div>
 

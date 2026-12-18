@@ -3,6 +3,8 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { t, trMsg, applyHtml, getLang, setLang, onLang } from './i18n.js';
+applyHtml();
 
 const U = 0.04445;
 const EAR_W = 0.4826, BODY_W = 0.44, DEV_D = 0.36;
@@ -39,7 +41,7 @@ function makeDemoLab() {
   link(1, 0, 2, 0, 'CORE-INTERCONNECT'); link(1, 1, 3, 0, 'CORE-A-TO-DIST-A'); link(2, 1, 4, 0, 'CORE-B-TO-DIST-B');
   link(3, 1, 5, 0, 'DIST-A-TO-USER'); link(4, 1, 6, 0, 'DIST-B-TO-SRV');
   link(5, 1, 10, 0, 'USER-PC1'); link(5, 2, 11, 0, 'USER-PC2'); link(6, 1, 14, 0, 'SHARED-SERVER');
-  return { lab: { name: 'DEMO (tanpa PNETLab)', session: '-', file: '-' }, nodes, networks };
+  return { lab: { name: t('DEMO (tanpa PNETLab)'), session: '-', file: '-' }, nodes, networks };
 }
 async function demoApi(method, url, body) {
   const L = demo;
@@ -107,14 +109,14 @@ async function api(method, url, body) {
   if (body) headers['Content-Type'] = 'application/json';
   const r = await fetch(rel(url), { method, headers, credentials: 'same-origin', body: body ? JSON.stringify(body) : undefined });
   const j = await r.json().catch(() => ({}));
-  if (r.status === 401) { showLogin(true); throw new Error(j.error || 'Belum login'); }
-  if (!r.ok) throw Object.assign(new Error(j.error || ('HTTP ' + r.status)), { code: j.code, status: r.status });
+  if (r.status === 401) { showLogin(true); throw new Error(trMsg(j.error) || t('Belum login')); }
+  if (!r.ok) throw Object.assign(new Error(trMsg(j.error) || ('HTTP ' + r.status)), { code: j.code, status: r.status });
   return j;
 }
 let STATUS = null;
 function showLogin(v) {
   $('#login').style.display = v ? 'block' : 'none';
-  if (v && STATUS?.mode === 'prod') { $('#loginMsg').textContent = 'Sesi PNETLab Anda belum ada atau sudah habis. Login di halaman PNETLab, Anda akan dikembalikan ke sini.'; }
+  if (v && STATUS?.mode === 'prod') { $('#loginMsg').dataset.k = 'Sesi PNETLab Anda belum ada atau sudah habis. Login di halaman PNETLab, Anda akan dikembalikan ke sini.'; $('#loginMsg').textContent = t($('#loginMsg').dataset.k); }
   $('#loginLink').href = STATUS?.loginUrl || './';
   $('#loginLink').target = STATUS?.mode === 'prod' ? '_self' : '_blank';
 }
@@ -482,7 +484,7 @@ function addCableLabels(curve, pa, pb, net, color) {
 }
 function setLabelMode(m) {
   labelMode = m; localStorage.setItem('pnet3d.labelMode', m);
-  $('#btnLabels').textContent = 'Label: ' + ({ ends: 'ujung', mid: 'tengah', off: 'mati' })[m];
+  $('#btnLabels').textContent = t('Label: {m}', { m: t(({ ends: 'ujung', mid: 'tengah', off: 'mati' })[m]) });
   if (LAB) drawCables();
 }
 
@@ -582,7 +584,7 @@ function buildManagers() {
 }
 function setCableMode(m) {
   cableMode = m; localStorage.setItem('pnet3d.cableMode', m);
-  $('#btnCables').textContent = 'Kabel: ' + (m === 'tidy' ? 'rapi' : 'bebas');
+  $('#btnCables').textContent = t('Kabel: {m}', { m: t(m === 'tidy' ? 'rapi' : 'bebas') });
   managerGroup.visible = m === 'tidy';
   if (LAB) drawCables();
 }
@@ -693,7 +695,7 @@ function buildWorldInner(lab) {
   }
   for (const n of pending) {
     const s = findFreeSlot(isHost(n) ? Math.min(1, racks.length - 1) : 0);
-    if (!s) { toast(`Rak penuh: ${n.name} tidak terpasang. Tambah rak di mode edit.`, 'err'); continue; }
+    if (!s) { toast(t('Rak penuh: {n} tidak terpasang. Tambah rak di mode edit.', { n: n.name }), 'err'); continue; }
     occupancy.set(slotKey(s.rack, s.u), n.id); layout.devices[n.id] = s;
   }
   for (const n of lab.nodes) {
@@ -722,8 +724,8 @@ function saveLayout() {
       for (const [id, d] of deviceIndex) devices[id] = posOf(d);
       layout.devices = devices;
       await api('PUT', `/api/layout/${layoutKey()}`, { racks: layout.racks, devices });
-      $('#saveState').textContent = 'layout tersimpan ' + new Date().toLocaleTimeString();
-    } catch (e) { toast('Gagal simpan layout: ' + e.message, 'err'); }
+      $('#saveState').textContent = t('layout tersimpan {t}', { t: new Date().toLocaleTimeString() });
+    } catch (e) { toast(t('Gagal simpan layout: {e}', { e: e.message }), 'err'); }
   }, 400);
 }
 async function loadLayout() {
@@ -791,31 +793,33 @@ function refreshPortLeds() {
   }
 }
 
+function labMetaText() { return t('PNETLab session {s} · {n} perangkat · {k} network', { s: LAB.lab.session, n: LAB.nodes.length, k: LAB.networks.length }); }
+$('#labName').textContent = t('Memuat lab…');
 async function loadLab() {
   try {
     STATUS = await api('GET', '/api/status');
     $('#lnkPanel').style.display = STATUS.mode === 'prod' ? 'none' : '';
     if (!STATUS.loggedIn) { showLogin(true); return; }
     showLogin(false);
-    $('#labName').textContent = 'Memuat lab dari PNETLab…';
-    $('#labMeta').textContent = 'membaca node, network, dan interface (±10 detik)';
+    $('#labName').textContent = t('Memuat lab dari PNETLab…');
+    $('#labMeta').textContent = t('membaca node, network, dan interface (±10 detik)');
     try { LAB = await api('GET', '/api/lab'); }
     catch (e) {
       if (e.code !== 'NO_LAB_SESSION') throw e;
       // pengguna belum membuka lab: tampilkan pemilih lab
-      LAB = { lab: { name: 'Belum ada lab', session: '-' }, nodes: [], networks: [] };
-      $('#labName').textContent = `Halo ${STATUS.user} — pilih atau buat lab`;
-      $('#labMeta').textContent = 'Gunakan panel "Mode desain" di kanan: buka lab yang ada atau buat lab baru.';
+      LAB = { lab: { name: t('Belum ada lab'), session: '-' }, nodes: [], networks: [] };
+      $('#labName').textContent = t('Halo {u} — pilih atau buat lab', { u: STATUS.user });
+      $('#labMeta').textContent = t('Gunakan panel "Mode desain" di kanan: buka lab yang ada atau buat lab baru.');
       buildWorld(LAB); introCamera();
       setDesignMode(true);
       return;
     }
     $('#labName').textContent = LAB.lab.name;
-    $('#labMeta').textContent = `PNETLab session ${LAB.lab.session} · ${LAB.nodes.length} perangkat · ${LAB.networks.length} network`;
+    $('#labMeta').textContent = labMetaText();
     await loadLayout();
     buildWorld(LAB);
     introCamera();
-  } catch (e) { toast('Gagal memuat lab: ' + e.message, 'err'); }
+  } catch (e) { toast(t('Gagal memuat lab: {e}', { e: e.message }), 'err'); }
 }
 async function reloadTopology() {
   const old = new Set((LAB?.networks || []).map(n => n.id));
@@ -854,7 +858,7 @@ function setView(iso) {
   scene.fog = iso ? null : ROOM_FOG;
   scene.getObjectByName('roomFloor').visible = !iso;
   roomGroup.visible = !iso;
-  $('#btnView').textContent = iso ? '◇ Isometrik' : '▣ Ruangan';
+  $('#btnView').textContent = t(iso ? '◇ Isometrik' : '▣ Ruangan');
   $('#btnView').classList.toggle('on', iso);
   resize();
   if (LAB) { buildWorld(LAB); resetCamera(true); }
@@ -997,19 +1001,19 @@ function nodeName(id) { return deviceIndex.get(id)?.node.name ?? `node ${id}`; }
 function ifName(nodeId, ifId) { return portIndex.get(`${nodeId}:${ifId}`)?.ifName ?? `if ${ifId}`; }
 
 function tipFor(ud) {
-  if (ud.kind === 'rackTitle') return `<b>${layout.racks[ud.rack]?.title || 'RACK ' + rackLetter(ud.rack)}</b><br><span class="k">klik untuk ganti nama rak</span>`;
+  if (ud.kind === 'rackTitle') return `<b>${layout.racks[ud.rack]?.title || 'RACK ' + rackLetter(ud.rack)}</b><br><span class="k">${t('klik untuk ganti nama rak')}</span>`;
   if (ud.kind === 'port') {
     const p = ud.port;
     if (p.kind === 'patch') return `<b>Patch</b> ${p.net.name}`;
     const net = LAB.networks.find(n => n.id === p.networkId);
-    return `<b>${p.dev.node.name}</b> ${p.ifName}<br><span class="k">${net ? 'terhubung → ' + net.name : 'kosong — klik untuk mulai colok'}</span>`;
+    return `<b>${p.dev.node.name}</b> ${p.ifName}<br><span class="k">${net ? t('terhubung → {n}', { n: net.name }) : t('kosong — klik untuk mulai colok')}</span>`;
   }
   if (ud.kind === 'cable') {
     const e = ud.endpoints.map(x => `${nodeName(x.nodeId)} ${ifName(x.nodeId, x.ifId)}`).join(' ⇄ ');
-    return `<b>${ud.net?.name ?? 'kabel'}</b><br><span class="k">${e}<br>klik untuk cabut</span>`;
+    return `<b>${ud.net?.name ?? t('kabel')}</b><br><span class="k">${e}<br>${t('klik untuk cabut')}</span>`;
   }
-  if (ud.kind === 'power') return `<b>${ud.dev.node.name}</b><br><span class="k">power: ${ud.dev.node.running ? 'ON — klik untuk stop' : 'OFF — klik untuk start'}</span>`;
-  if (ud.kind === 'console') return `<b>${ud.dev.node.name}</b> console<br><span class="k">telnet :${ud.dev.node.port}${ud.dev.node.running ? '' : ' (nyalakan dulu)'}</span>`;
+  if (ud.kind === 'power') return `<b>${ud.dev.node.name}</b><br><span class="k">power: ${t(ud.dev.node.running ? 'ON — klik untuk stop' : 'OFF — klik untuk start')}</span>`;
+  if (ud.kind === 'console') return `<b>${ud.dev.node.name}</b> console<br><span class="k">telnet :${ud.dev.node.port}${ud.dev.node.running ? '' : t(' (nyalakan dulu)')}</span>`;
   return '';
 }
 
@@ -1028,7 +1032,7 @@ const isLaptop = n => n.type === 'vpcs';
 const deskKey = (k, s) => `D${k}:${s}`;
 const keyOf = p => p.desk !== undefined ? deskKey(p.desk, p.s) : slotKey(p.rack, p.u);
 const posOf = d => d.laptop ? { desk: d.desk, s: d.s } : { rack: d.rack, u: d.u };
-const slotName = p => p.desk !== undefined ? `MEJA ${p.desk + 1} · posisi ${p.s + 1}` : `RACK ${rackLetter(p.rack)} U${p.u + 1}`;
+const slotName = p => p.desk !== undefined ? t('MEJA {d} · posisi {s}', { d: p.desk + 1, s: p.s + 1 }) : `RACK ${rackLetter(p.rack)} U${p.u + 1}`;
 let desks = [];
 // meja berbaris ke depan (ke arah kamera): x sama, z bertambah per meja
 function deskX() { return rackX(racks.length - 1) + 0.3 + 0.45 + DESK_W / 2; }
@@ -1128,7 +1132,7 @@ function buildRoom() {
   const ext = new THREE.Group(); ext.position.set(-0.95, 0, -1.12); roomGroup.add(ext);
   const tank = cyl(0.07, 0.07, 0.5, MO.red); tank.position.y = 0.3; ext.add(tank);
   const top = cyl(0.03, 0.05, 0.08, MO.dark); top.position.y = 0.59; ext.add(top);
-  const es = labelMesh('APAR', 0.16, 0.06, { color: '#fff', bg: '#c8262b', align: 'center' }); es.position.set(-0.95, 0.9, backZ + 0.012); roomGroup.add(es);
+  const es = labelMesh(t('APAR'), 0.16, 0.06, { color: '#fff', bg: '#c8262b', align: 'center' }); es.name = 'apar'; es.position.set(-0.95, 0.9, backZ + 0.012); roomGroup.add(es);
 
   // karpet area kerja
   const rug = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), MO.rug); rug.rotation.x = -Math.PI / 2; rug.position.y = 0.002; rug.receiveShadow = true;
@@ -1147,7 +1151,7 @@ function buildDesk(k) {
   }
   const modesty = box(DESK_W - 0.1, 0.35, 0.02, MO.metal); modesty.position.set(0, DESK_H - 0.25, -DESK_D / 2 + 0.05); g.add(modesty);
   const tray = box(DESK_W - 0.12, 0.012, 0.1, MO.dark); tray.position.set(0, DESK_H - 0.12, -DESK_D / 2 + 0.11); g.add(tray);   // tray kabel bawah meja
-  const plate = labelMesh(`MEJA ${k + 1}`, 0.16, 0.026, { color: '#fff', bg: '#2b3440', align: 'center' }); plate.position.set(DESK_W / 2 - 0.15, DESK_H - 0.015, DESK_D / 2 + 0.004); g.add(plate);
+  const plate = labelMesh(t('MEJA {n}', { n: k + 1 }), 0.16, 0.026, { color: '#fff', bg: '#2b3440', align: 'center' }); plate.position.set(DESK_W / 2 - 0.15, DESK_H - 0.015, DESK_D / 2 + 0.004); g.add(plate);
   g.userData.k = k;
   return g;
 }
@@ -1162,10 +1166,10 @@ function drawLaptopScreen(dev) {
     g.fillText('Welcome to Virtual PC', 22, 96);
     g.fillText(`telnet :${n.port}`, 22, 132);
     g.fillText('VPCS> _', 22, 200);
-    g.fillStyle = '#4aa3ff'; g.font = '20px Segoe UI, sans-serif'; g.fillText('klik layar untuk membuka console', 22, 290);
+    g.fillStyle = '#4aa3ff'; g.font = '20px Segoe UI, sans-serif'; g.fillText(t('klik layar untuk membuka console'), 22, 290);
   } else {
     g.fillStyle = '#5b6570'; g.font = 'bold 30px Segoe UI, sans-serif'; g.textAlign = 'center';
-    g.fillText(n.name, W / 2, H / 2 - 8); g.font = '20px Segoe UI, sans-serif'; g.fillText('mati · tekan tombol power', W / 2, H / 2 + 28);
+    g.fillText(n.name, W / 2, H / 2 - 8); g.font = '20px Segoe UI, sans-serif'; g.fillText(t('mati · tekan tombol power'), W / 2, H / 2 + 28);
     g.textAlign = 'left';
   }
   tex.needsUpdate = true;
@@ -1270,14 +1274,15 @@ function slotFromPointer(ev) {
 function setEditMode(on) {
   if (on && designMode) setDesignMode(false);
   editMode = on; cancelDrag();
-  $('#btnEdit').textContent = on ? '✔ Selesai edit' : '✥ Edit rak';
+  $('#btnEdit').textContent = t(on ? '✔ Selesai edit' : '✥ Edit rak');
   $('#btnEdit').classList.toggle('primary', on);
   $('#editBtns').style.display = on ? 'flex' : 'none';
-  $('#help').innerHTML = on
-    ? '<b>Mode edit rak:</b> drag perangkat ke slot lain atau ke rak lain · hijau = slot kosong, merah = terisi · layout tersimpan otomatis di bridge (tidak mengubah PNETLab)'
-    : HELP_NORMAL;
+  renderHelp();
 }
-const HELP_NORMAL = $('#help').innerHTML;
+const HELP_NORMAL = '<b>Klik port kosong</b>, lalu pilih port tujuan di daftar kanan (atau klik di dekat port tujuan) untuk colok kabel · <b>Klik kabel</b> untuk cabut · <b>Klik tombol power</b> untuk start/stop · <b>Klik port CON</b> (biru) / layar laptop untuk console · <b>Klik dua kali</b> perangkat untuk fokus · <b>Esc</b> batal / kembali · drag = putar, scroll = zoom';
+const HELP_EDIT = '<b>Mode edit rak:</b> drag perangkat ke slot lain atau ke rak lain · hijau = slot kosong, merah = terisi · layout tersimpan otomatis di bridge (tidak mengubah PNETLab)';
+const HELP_DESIGN = '<b>Mode desain:</b> pilih template di panel kanan, lalu klik slot kosong di rak untuk memasang · klik perangkat untuk memilih/menghapus · setelah itu colok kabel di mode biasa · Esc batal';
+function renderHelp() { $('#helpText').innerHTML = t(designMode ? HELP_DESIGN : editMode ? HELP_EDIT : HELP_NORMAL); }
 
 function startMove(dev, ev) {
   const from = posOf(dev);
@@ -1294,7 +1299,7 @@ function updateMove(ev) {
   moving.to = s; moving.valid = valid; moving.shown = true;
   showGhostAt(s, valid);
   glideTo(moving.dev, s);   // perangkat meluncur ke slot baru, kabel menyusul
-  $('#mode').textContent = `${moving.dev.node.name} → ${slotName(s)}${valid ? '' : ' (terisi)'}`;
+  $('#mode').textContent = `${moving.dev.node.name} → ${slotName(s)}${valid ? '' : t(' (terisi)')}`;
   $('#mode').style.display = 'block';
 }
 function endMove() {
@@ -1304,7 +1309,7 @@ function endMove() {
   occupancy.set(keyOf(dest), dev.node.id);
   moving = null; hideGhosts(); controls.enabled = true;
   $('#mode').style.display = 'none';
-  if (!valid) toast('Slot terisi, perangkat dikembalikan.', 'err');
+  if (!valid) toast(t('Slot terisi, perangkat dikembalikan.'), 'err');
   else if (keyOf(dest) !== keyOf(from)) { saveLayout(); toast(`${dev.node.name} → ${slotName(dest)}`, 'ok'); }
 }
 
@@ -1320,18 +1325,18 @@ function glideTo(dev, p, ms = 150) {
   dev.glide.target = target;
 }
 function addRack() {
-  if (racks.length >= 8) return toast('Maksimal 8 rak.', 'err');
+  if (racks.length >= 8) return toast(t('Maksimal 8 rak.'), 'err');
   layout.racks.push({ title: `RACK ${rackLetter(racks.length)}` });
   rebuildKeepCamera(); saveLayout();
 }
 function removeLastRack() {
   const last = racks.length - 1;
-  if (last < 1) return toast('Minimal 1 rak.', 'err');
-  if ([...occupancy.keys()].some(k => k.startsWith(last + ':'))) return toast(`RACK ${rackLetter(last)} masih berisi perangkat. Pindahkan dulu.`, 'err');
+  if (last < 1) return toast(t('Minimal 1 rak.'), 'err');
+  if ([...occupancy.keys()].some(k => k.startsWith(last + ':'))) return toast(t('RACK {r} masih berisi perangkat. Pindahkan dulu.', { r: rackLetter(last) }), 'err');
   layout.racks.pop(); rebuildKeepCamera(); saveLayout();
 }
 function resetLayout() {
-  if (!confirm('Kembalikan susunan rak ke posisi otomatis?')) return;
+  if (!confirm(t('Kembalikan susunan rak ke posisi otomatis?'))) return;
   layout = { racks: null, devices: {} };
   buildWorld(LAB); saveLayout(); resetCamera(true);   // jangan salin posisi lama (beda dengan rebuildKeepCamera)
 }
@@ -1350,7 +1355,7 @@ renderer.domElement.addEventListener('pointermove', ev => {
     const rt = d ? null : pickRackTitle(ev);
     renderer.domElement.style.cursor = d ? 'grab' : rt !== null ? 'pointer' : '';
     if (rt !== null) { tip.innerHTML = tipFor({ kind: 'rackTitle', rack: rt }); tip.style.display = 'block'; tip.style.left = ev.clientX + 14 + 'px'; tip.style.top = ev.clientY + 14 + 'px'; return; }
-    if (d) { tip.innerHTML = `<b>${d.node.name}</b><br><span class="k">${slotName(posOf(d))} — drag untuk pindah</span>`; tip.style.display = 'block'; tip.style.left = ev.clientX + 14 + 'px'; tip.style.top = ev.clientY + 14 + 'px'; }
+    if (d) { tip.innerHTML = `<b>${d.node.name}</b><br><span class="k">${t('{s} — drag untuk pindah', { s: slotName(posOf(d)) })}</span>`; tip.style.display = 'block'; tip.style.left = ev.clientX + 14 + 'px'; tip.style.top = ev.clientY + 14 + 'px'; }
     else tip.style.display = 'none';
     return;
   }
@@ -1391,12 +1396,10 @@ function setDesignMode(on) {
   if (on && editMode) setEditMode(false);
   cancelDrag(); setPlacing(null); select(null);
   $('#btnDesign').classList.toggle('primary', on);
-  $('#btnDesign').textContent = on ? '✔ Selesai desain' : '✎ Desain';
+  $('#btnDesign').textContent = t(on ? '✔ Selesai desain' : '✎ Desain');
   $('#design').style.display = on ? 'block' : 'none';
   syncDevPanel();
-  $('#help').innerHTML = on
-    ? '<b>Mode desain:</b> pilih template di panel kanan, lalu klik slot kosong di rak untuk memasang · klik perangkat untuk memilih/menghapus · setelah itu colok kabel di mode biasa · Esc batal'
-    : HELP_NORMAL;
+  renderHelp();
   if (on) refreshDesignPanel();
 }
 let dsFolder = null;
@@ -1407,13 +1410,13 @@ async function refreshDesignPanel(folder = dsFolder) {
     dsFolder = l.folder;
     $('#dsFolder').textContent = l.folder;
     const sel = $('#dsLabs'); sel.innerHTML = '';
-    if (l.folder !== '/') sel.add(new Option('📁 .. (folder induk)', 'dir:' + (l.folder.replace(/\/[^/]+$/, '') || '/')));
+    if (l.folder !== '/') sel.add(new Option(t('📁 .. (folder induk)'), 'dir:' + (l.folder.replace(/\/[^/]+$/, '') || '/')));
     for (const f of l.folders ?? []) sel.add(new Option('📁 ' + f.name, 'dir:' + f.path));
     for (const x of l.labs) sel.add(new Option(x.file, x.path, false, x.path === l.current));
     if (!l.labs.some(x => x.path === l.current)) sel.selectedIndex = -1;
-  } catch (e) { toast('Daftar lab: ' + e.message, 'err'); }
+  } catch (e) { toast(t('Daftar lab: {e}', { e: e.message }), 'err'); }
   if (!templates.length) {
-    try { templates = await api('GET', '/api/templates'); } catch (e) { toast('Katalog: ' + e.message, 'err'); }
+    try { templates = await api('GET', '/api/templates'); } catch (e) { toast(t('Katalog: {e}', { e: e.message }), 'err'); }
   }
   renderTemplates();
 }
@@ -1428,41 +1431,41 @@ function renderTemplates() {
     d.onclick = () => setPlacing(placing?.template === t.id ? null : { template: t.id, label: t.label });
     list.append(d);
   }
-  if (!list.children.length) list.innerHTML = '<div class="id">tidak ada template</div>';
+  if (!list.children.length) list.innerHTML = `<div class="id">${t('tidak ada template')}</div>`;
 }
 function setPlacing(p) {
   placing = p; hideGhosts();
   const lap = p?.template === 'vpcs';
-  $('#dsHint').textContent = p ? (lap ? `VPCS jadi laptop: klik posisi kosong di meja. Esc batal.` : `Klik slot kosong di rak untuk memasang ${p.label}. Esc batal.`) : 'Pilih template, lalu klik slot kosong di rak (VPCS: di meja).';
+  $('#dsHint').textContent = p ? (lap ? t('VPCS jadi laptop: klik posisi kosong di meja. Esc batal.') : t('Klik slot kosong di rak untuk memasang {t}. Esc batal.', { t: p.label })) : t('Pilih template, lalu klik slot kosong di rak (VPCS: di meja).');
   $('#mode').style.display = p ? 'block' : 'none';
-  if (p) $('#mode').textContent = lap ? `Taruh laptop ${p.label} — klik meja (Esc batal)` : `Pasang ${p.label} — klik slot kosong (Esc batal)`;
+  if (p) $('#mode').textContent = lap ? t('Taruh laptop {t} — klik meja (Esc batal)', { t: p.label }) : t('Pasang {t} — klik slot kosong (Esc batal)', { t: p.label });
   renderTemplates();
 }
 function select(dev) {
   selected = dev;
   const box = $('#dsSel');
-  if (!dev) { box.innerHTML = 'Klik perangkat di rak untuk memilihnya.'; return; }
+  if (!dev) { box.textContent = t('Klik perangkat di rak untuk memilihnya.'); return; }
   const n = dev.node, isIol = n.type === 'iol', fixedIf = n.type === 'vpcs';
   const ethNow = n.ethernet || (isIol ? Math.ceil(n.interfaces.length / 4) : n.interfaces.length);
   box.innerHTML = `<div><b></b></div><div class="meta"></div>
-    <label>Nama perangkat</label><div class="row"><input id="dsEdName" maxlength="40"><button id="dsEdNameBtn">Ganti nama</button></div>
-    <label id="dsEdEthL"></label><div class="row"><input id="dsEdEth" type="number" min="1" style="flex:none;width:70px"><span id="dsEdEthHint" class="meta" style="flex:1;align-self:center"></span><button id="dsEdEthBtn">Terapkan</button></div>
-    <div class="row"><button class="danger" id="dsDel">Hapus perangkat</button></div>`;
+    <label>${t('Nama perangkat')}</label><div class="row"><input id="dsEdName" maxlength="40"><button id="dsEdNameBtn">${t('Ganti nama')}</button></div>
+    <label id="dsEdEthL"></label><div class="row"><input id="dsEdEth" type="number" min="1" style="flex:none;width:70px"><span id="dsEdEthHint" class="meta" style="flex:1;align-self:center"></span><button id="dsEdEthBtn">${t('Terapkan')}</button></div>
+    <div class="row"><button class="danger" id="dsDel">${t('Hapus perangkat')}</button></div>`;
   box.querySelector('b').textContent = n.name;
-  box.querySelector('.meta').textContent = `${n.template || n.type} · id ${n.id} · ${slotName(posOf(dev))} · ${n.running ? 'MENYALA' : 'mati'} · ${n.interfaces.length} interface`;
+  box.querySelector('.meta').textContent = `${n.template || n.type} · id ${n.id} · ${slotName(posOf(dev))} · ${t(n.running ? 'MENYALA' : 'mati')} · ${t('{n} interface', { n: n.interfaces.length })}`;
   $('#dsEdName').value = n.name;
   $('#dsEdNameBtn').onclick = () => editNode(dev, { name: $('#dsEdName').value.trim() });
   $('#dsEdName').onkeydown = e => { if (e.key === 'Enter') $('#dsEdNameBtn').click(); };
   const eth = $('#dsEdEth');
   if (fixedIf) {
-    $('#dsEdEthL').textContent = 'Interface';
+    $('#dsEdEthL').textContent = t('Interface');
     eth.value = 1; eth.disabled = true; $('#dsEdEthBtn').disabled = true;
-    $('#dsEdEthHint').textContent = 'VPCS selalu 1 interface';
+    $('#dsEdEthHint').textContent = t('VPCS selalu 1 interface');
   } else {
     const max = isIol ? 16 - (n.serial || 0) : 32;
-    $('#dsEdEthL').textContent = isIol ? 'Jumlah grup port Ethernet (1 grup = 4 port e<grup>/0-3)' : 'Jumlah interface Ethernet';
+    $('#dsEdEthL').textContent = t(isIol ? 'Jumlah grup port Ethernet (1 grup = 4 port e<grup>/0-3)' : 'Jumlah interface Ethernet');
     eth.max = max; eth.value = ethNow;
-    const hint = () => { $('#dsEdEthHint').textContent = isIol ? `= ${(+eth.value || 0) * 4} port` : ''; };
+    const hint = () => { $('#dsEdEthHint').textContent = isIol ? t('= {n} port', { n: (+eth.value || 0) * 4 }) : ''; };
     eth.oninput = hint; hint();
     $('#dsEdEthBtn').onclick = () => editNode(dev, { ethernet: +eth.value });
   }
@@ -1472,36 +1475,36 @@ function select(dev) {
 async function editNode(dev, change) {
   const n = dev.node;
   if (change.name !== undefined) {
-    if (!/^[A-Za-z0-9_.-]{1,40}$/.test(change.name)) return toast('Nama: huruf, angka, _ . - (tanpa spasi, maks 40)', 'err');
+    if (!/^[A-Za-z0-9_.-]{1,40}$/.test(change.name)) return toast(t('Nama: huruf, angka, _ . - (tanpa spasi, maks 40)'), 'err');
     if (change.name === n.name) return;
-    if (!confirm(`Ganti nama ${n.name} menjadi ${change.name} di PNETLab?\n(Hostname di konfigurasi perangkat tidak ikut berubah.)`)) return;
+    if (!confirm(t('Ganti nama {a} menjadi {b} di PNETLab?\n(Hostname di konfigurasi perangkat tidak ikut berubah.)', { a: n.name, b: change.name }))) return;
   }
   if (change.ethernet !== undefined) {
-    if (n.running) return toast(`${n.name} masih menyala. Matikan dulu untuk mengubah interface.`, 'err');
+    if (n.running) return toast(t('{n} masih menyala. Matikan dulu untuk mengubah interface.', { n: n.name }), 'err');
     const now = n.ethernet || 0;
     if (change.ethernet === now) return;
-    const unit = n.type === 'iol' ? ' grup port' : ' interface';
-    const lost = change.ethernet < now ? '\nInterface yang dikurangi beserta kabelnya akan hilang.' : '';
-    if (!confirm(`Ubah ${n.name}: ${now}${unit} -> ${change.ethernet}${unit}?${lost}`)) return;
+    const unit = t(n.type === 'iol' ? ' grup port' : ' interface');
+    const lost = change.ethernet < now ? t('\nInterface yang dikurangi beserta kabelnya akan hilang.') : '';
+    if (!confirm(t('Ubah {n}: {a}{u} -> {b}{u}?{l}', { n: n.name, a: now, b: change.ethernet, u: unit, l: lost }))) return;
   }
   try {
     await api('POST', `/api/nodes/${n.id}/edit`, change);
-    toast(`${change.name ? 'Nama' : 'Interface'} ${change.name || n.name} diperbarui`, 'ok');
+    toast(t(change.name ? 'Nama {n} diperbarui' : 'Interface {n} diperbarui', { n: change.name || n.name }), 'ok');
     await refreshWorld();
     const d = deviceIndex.get(n.id); if (d) select(d);
-  } catch (e) { toast('Gagal edit: ' + e.message, 'err'); }
+  } catch (e) { toast(t('Gagal edit: {e}', { e: e.message }), 'err'); }
 }
 function designHover(ev, tip) {
   if (placing) {
     const s = placingSlot(ev); if (!s) return;
     const free = !occupancy.has(keyOf(s));
     showGhostAt(s, free);
-    tip.innerHTML = `<b>${placing.label}</b><br><span class="k">${slotName(s)}${s.desk >= desks.length ? ' (meja baru)' : ''}${free ? '' : ' (terisi)'}</span>`;
+    tip.innerHTML = `<b>${placing.label}</b><br><span class="k">${slotName(s)}${s.desk >= desks.length ? t(' (meja baru)') : ''}${free ? '' : t(' (terisi)')}</span>`;
   } else {
     const d = pickDevice(ev);
     renderer.domElement.style.cursor = d ? 'pointer' : '';
     if (!d) { tip.style.display = 'none'; return; }
-    tip.innerHTML = `<b>${d.node.name}</b><br><span class="k">klik untuk memilih</span>`;
+    tip.innerHTML = `<b>${d.node.name}</b><br><span class="k">${t('klik untuk memilih')}</span>`;
   }
   tip.style.display = 'block'; tip.style.left = ev.clientX + 14 + 'px'; tip.style.top = ev.clientY + 14 + 'px';
 }
@@ -1515,35 +1518,35 @@ function placingSlot(ev) {
 async function designClick(ev) {
   if (!placing) return select(pickDevice(ev));
   const s = placingSlot(ev); if (!s) return;
-  if (occupancy.has(keyOf(s))) return toast('Slot terisi, pilih slot lain.', 'err');
+  if (occupancy.has(keyOf(s))) return toast(t('Slot terisi, pilih slot lain.'), 'err');
   const name = $('#dsNodeName').value.trim();
-  if (name && !/^[A-Za-z0-9_.-]{1,40}$/.test(name)) return toast('Nama perangkat: huruf, angka, _ . - (maks 40)', 'err');
-  if (!confirm(`Tambah ${placing.label}${name ? ` "${name}"` : ''} ke lab ${LAB.lab.name} di PNETLab?\n(${slotName(s)})`)) return;
+  if (name && !/^[A-Za-z0-9_.-]{1,40}$/.test(name)) return toast(t('Nama perangkat: huruf, angka, _ . - (maks 40)'), 'err');
+  if (!confirm(t('Tambah {t}{n} ke lab {l} di PNETLab?\n({s})', { t: placing.label, n: name ? ` "${name}"` : '', l: LAB.lab.name, s: slotName(s) }))) return;
   try {
     const pos = s.desk !== undefined ? { left: 700 + s.desk * 200 + s.s * 60, top: 500 } : { left: 120 + s.rack * 260, top: 80 + (RACK_U - s.u) * 30 };
     const r = await api('POST', '/api/nodes/add', { template: placing.template, name: name || undefined, ...pos });
     if (r.id) layout.devices[r.id] = s;
     $('#dsNodeName').value = '';
-    toast(`Perangkat ditambahkan (id ${r.id ?? '?'})`, 'ok');
+    toast(t('Perangkat ditambahkan (id {id})', { id: r.id ?? '?' }), 'ok');
     await refreshWorld(); saveLayout();
-  } catch (e) { toast('Gagal tambah perangkat: ' + e.message, 'err'); }
+  } catch (e) { toast(t('Gagal tambah perangkat: {e}', { e: e.message }), 'err'); }
 }
 async function deleteNode(dev) {
   const n = dev.node;
-  if (n.running) return toast(`${n.name} masih menyala. Matikan dulu.`, 'err');
-  if (!confirm(`HAPUS ${n.name} dari lab ${LAB.lab.name} di PNETLab?\nKabel yang tersambung ikut lepas. Tidak bisa dibatalkan.`)) return;
+  if (n.running) return toast(t('{n} masih menyala. Matikan dulu.', { n: n.name }), 'err');
+  if (!confirm(t('HAPUS {n} dari lab {l} di PNETLab?\nKabel yang tersambung ikut lepas. Tidak bisa dibatalkan.', { n: n.name, l: LAB.lab.name }))) return;
   try {
     await api('POST', `/api/nodes/${n.id}/delete`);
     delete layout.devices[n.id];
-    toast(`${n.name} dihapus`, 'ok'); select(null);
+    toast(t('{n} dihapus', { n: n.name }), 'ok'); select(null);
     await refreshWorld(); saveLayout();
-  } catch (e) { toast('Gagal hapus: ' + e.message, 'err'); }
+  } catch (e) { toast(t('Gagal hapus: {e}', { e: e.message }), 'err'); }
 }
 async function refreshWorld() {
   const devs = {}; for (const [id, d] of deviceIndex) devs[id] = posOf(d);
   layout.devices = { ...devs, ...layout.devices };
   LAB = await api('GET', '/api/lab');
-  $('#labMeta').textContent = `PNETLab session ${LAB.lab.session} · ${LAB.nodes.length} perangkat · ${LAB.networks.length} network`;
+  $('#labMeta').textContent = labMetaText();
   buildWorld(LAB);
 }
 async function openLabPath(p) {
@@ -1555,30 +1558,30 @@ $('#dsSearch').oninput = renderTemplates;
 $('#dsLabs').onchange = () => { const v = $('#dsLabs').value; if (v.startsWith('dir:')) refreshDesignPanel(v.slice(4)); };
 $('#dsOpen').onclick = async () => {
   const p = $('#dsLabs').value; if (!p || p.startsWith('dir:') || p === LAB?.lab?.file) return;
-  if (!confirm(`Buka lab ${p}?`)) return;
-  try { await openLabPath(p); toast('Lab dibuka: ' + p, 'ok'); } catch (e) { toast('Gagal buka lab: ' + e.message, 'err'); }
+  if (!confirm(t('Buka lab {p}?', { p }))) return;
+  try { await openLabPath(p); toast(t('Lab dibuka: {p}', { p }), 'ok'); } catch (e) { toast(t('Gagal buka lab: {e}', { e: e.message }), 'err'); }
 };
 $('#dsCreate').onclick = async () => {
   const name = $('#dsNewName').value.trim();
-  if (!/^[A-Za-z0-9_-]{1,60}$/.test(name)) return toast('Nama lab: huruf, angka, _ atau - (maks 60)', 'err');
-  if (!confirm(`Buat lab baru "${name}" di folder ${dsFolder || '/'} PNETLab dan buka?`)) return;
+  if (!/^[A-Za-z0-9_-]{1,60}$/.test(name)) return toast(t('Nama lab: huruf, angka, _ atau - (maks 60)'), 'err');
+  if (!confirm(t('Buat lab baru "{n}" di folder {f} PNETLab dan buka?', { n: name, f: dsFolder || '/' }))) return;
   try {
     const r = await api('POST', '/api/labs/create', { name, folder: dsFolder || undefined });
     $('#dsNewName').value = '';
-    toast('Lab dibuat: ' + (r.lab ?? name), 'ok');
+    toast(t('Lab dibuat: {n}', { n: r.lab ?? name }), 'ok');
     await loadLab(); if (designMode) refreshDesignPanel();
-  } catch (e) { toast('Gagal buat lab: ' + e.message, 'err'); }
+  } catch (e) { toast(t('Gagal buat lab: {e}', { e: e.message }), 'err'); }
 };
 
 function renameRack(i) {
   const cur = layout.racks[i]?.title || `RACK ${rackLetter(i)}`;
-  const v = prompt(`Nama rak ${rackLetter(i)} (kosongkan untuk nama bawaan):`, cur);
+  const v = prompt(t('Nama rak {r} (kosongkan untuk nama bawaan):', { r: rackLetter(i) }), cur);
   if (v === null) return;
   const name = v.trim().slice(0, 40);
   const def = DEFAULT_RACKS[i]?.title || `RACK ${rackLetter(i)}`;
   layout.racks[i].title = name || def;
   rebuildKeepCamera(); saveLayout();
-  toast(`Rak ${rackLetter(i)}: ${layout.racks[i].title}`, 'ok');
+  toast(t('Rak {r}: {n}', { r: rackLetter(i), n: layout.racks[i].title }), 'ok');
 }
 function pickRackTitle(ev) {
   pick(ev);
@@ -1595,8 +1598,8 @@ function onClick(ud) {
   if (!ud) return;
   if (ud.kind === 'port') {
     const p = ud.port;
-    if (p.kind === 'patch') return toast('Patch panel hanya tampilan di PoC ini.');
-    if (p.networkId > 0) return toast(`${p.dev.node.name} ${p.ifName} sudah terpakai. Klik kabelnya untuk cabut.`);
+    if (p.kind === 'patch') return toast(t('Patch panel hanya tampilan di PoC ini.'));
+    if (p.networkId > 0) return toast(t('{d} {p} sudah terpakai. Klik kabelnya untuk cabut.', { d: p.dev.node.name, p: p.ifName }));
     return startDrag(p);
   }
   if (ud.kind === 'cable') return unplug(ud);
@@ -1612,7 +1615,7 @@ function startDrag(port) {
   const mesh = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({ color: 0x4aa3ff, emissive: 0x1d4f8f, transparent: true, opacity: 0.85 }));
   scene.add(mesh);
   drag = { from: port, a, mesh, snap: null };
-  $('#mode').textContent = `Colok dari ${port.dev.node.name} ${port.ifName} — pilih port di daftar kanan, atau klik dekat port tujuan (Esc batal)`;
+  $('#mode').textContent = t('Colok dari {d} {p} — pilih port di daftar kanan, atau klik dekat port tujuan (Esc batal)', { d: port.dev.node.name, p: port.ifName });
   $('#mode').style.display = 'block';
   showPortPicker(port);
 }
@@ -1665,7 +1668,7 @@ function showPortPicker(from) {
   // router/switch dulu (urut rak & dari atas), lalu laptop/host
   const devs = [...groups.keys()].sort((a, b) => (a.laptop - b.laptop) || ((a.rack ?? 0) - (b.rack ?? 0)) || ((b.u ?? 0) - (a.u ?? 0)) || ((a.desk ?? 0) - (b.desk ?? 0)) || ((a.s ?? 0) - (b.s ?? 0)));
   list.innerHTML = '';
-  if (!devs.length) list.innerHTML = '<div class="meta">Tidak ada port kosong.</div>';
+  if (!devs.length) list.innerHTML = `<div class="meta">${t('Tidak ada port kosong.')}</div>`;
   for (const d of devs) {
     const row = document.createElement('div'); row.className = 'pp-dev';
     const name = document.createElement('div'); name.className = 'pp-name';
@@ -1696,42 +1699,42 @@ $('#ppCancel').onclick = () => cancelDrag();
 async function finishDrag(to) {
   const from = drag.from;
   if (to === from) return cancelDrag();
-  if (to.networkId > 0) { toast(`${to.dev.node.name} ${to.ifName} sudah terpakai.`, 'err'); return; }
+  if (to.networkId > 0) { toast(t('{d} {p} sudah terpakai.', { d: to.dev.node.name, p: to.ifName }), 'err'); return; }
   cancelDrag();
   const label = `${from.dev.node.name} ${from.ifName} ⇄ ${to.dev.node.name} ${to.ifName}`;
   try {
     await api('POST', '/api/links', { src_id: from.nodeId, src_if: from.ifId, dst_id: to.nodeId, dst_if: to.ifId });
     await reloadTopology();
     const netId = portIndex.get(`${from.nodeId}:${from.ifId}`)?.networkId;
-    toast(`Tersambung: ${label}`, 'ok', netId > 0 ? { label: 'Urungkan', fn: async () => {
+    toast(t('Tersambung: {l}', { l: label }), 'ok', netId > 0 ? { label: t('Urungkan'), fn: async () => {
       try {
         const ud = cableGroup.children.find(m => m.userData?.net?.id === netId)?.userData;
         await api('POST', `/api/networks/${netId}/delete`);
         if (ud) await shrinkCable(ud);
-        await reloadTopology(); toast('Dibatalkan: ' + label);
-      } catch (e) { toast('Gagal membatalkan: ' + e.message, 'err'); }
+        await reloadTopology(); toast(t('Dibatalkan: {l}', { l: label }));
+      } catch (e) { toast(t('Gagal membatalkan: {e}', { e: e.message }), 'err'); }
     } } : null);
-  } catch (e) { toast('Gagal colok: ' + e.message, 'err'); }
+  } catch (e) { toast(t('Gagal colok: {e}', { e: e.message }), 'err'); }
 }
 
 // --- cabut kabel (eksperimental di bridge)
 async function unplug(ud) {
   const e = ud.endpoints.map(x => `${nodeName(x.nodeId)} ${ifName(x.nodeId, x.ifId)}`).join('  ⇄  ');
   const p2p = ud.endpoints.length === 2 && ud.net?.id;
-  if (!p2p && !confirm(`Cabut kabel di PNETLab?\n\n${ud.net?.name ?? ''}\n${e}\n\nIni MENGUBAH topologi lab.`)) return;
+  if (!p2p && !confirm(t('Cabut kabel di PNETLab?\n\n{n}\n{e}\n\nIni MENGUBAH topologi lab.', { n: ud.net?.name ?? '', e }))) return;
   const [x, y] = ud.endpoints;
   try {
     if (p2p) await api('POST', `/api/networks/${ud.net.id}/delete`);       // sama seperti UI PNETLab
     else for (const x of ud.endpoints) await api('POST', '/api/unplug', { node_id: x.nodeId, if_id: x.ifId });
-    toast('Kabel dicabut: ' + e, 'ok', p2p ? { label: 'Urungkan', fn: async () => {
+    toast(t('Kabel dicabut: {e}', { e }), 'ok', p2p ? { label: t('Urungkan'), fn: async () => {
       try {
         await api('POST', '/api/links', { src_id: x.nodeId, src_if: x.ifId, dst_id: y.nodeId, dst_if: y.ifId });
-        await reloadTopology(); toast('Dipasang kembali: ' + e, 'ok');
-      } catch (err) { toast('Gagal memasang kembali: ' + err.message, 'err'); }
+        await reloadTopology(); toast(t('Dipasang kembali: {e}', { e }), 'ok');
+      } catch (err) { toast(t('Gagal memasang kembali: {e}', { e: err.message }), 'err'); }
     } } : null);
     await shrinkCable(ud);
     await reloadTopology();
-  } catch (err) { toast('Gagal cabut: ' + err.message, 'err'); await reloadTopology().catch(() => {}); }
+  } catch (err) { toast(t('Gagal cabut: {e}', { e: err.message }), 'err'); await reloadTopology().catch(() => {}); }
 }
 
 function shrinkCable(ud) {   // animasi kabel ditarik keluar sebelum hilang
@@ -1751,12 +1754,12 @@ function blinkLeds(now) {
 }
 async function power(dev) {
   const n = dev.node, action = n.running ? 'stop' : 'start';
-  if (!confirm(`${action === 'start' ? 'Nyalakan' : 'Matikan'} ${n.name}?`)) return;
+  if (!confirm(t(action === 'start' ? 'Nyalakan {n}?' : 'Matikan {n}?', { n: n.name }))) return;
   dev.wantRunning = action === 'start'; booting.add(dev);
   pressButton(dev);
   try {
     await api('POST', `/api/nodes/${n.id}/${action}`);
-    toast(`${n.name}: ${action === 'start' ? 'menyala' : 'dimatikan'}`, 'ok');
+    toast(t(action === 'start' ? '{n}: menyala' : '{n}: dimatikan', { n: n.name }), 'ok');
     setTimeout(async () => updateStatus(await api('GET', '/api/nodes')), 2500);
   } catch (e) { booting.delete(dev); toast(`${n.name}: ${e.message}`, 'err'); updateStatus([{ id: n.id, status: n.status }]); }
 }
@@ -1788,7 +1791,7 @@ function fakeConsoleSocket(c) {
       else { line += ch; ws.onmessage?.({ data: ch }); }
     }
   };
-  setTimeout(() => { ws.onopen?.(); ws.onmessage?.({ data: `\x1b[33m[demo] console tiruan ${c.node.name}\x1b[0m\r\n` }); }, 100);
+  setTimeout(() => { ws.onopen?.(); ws.onmessage?.({ data: `\x1b[33m${t('[demo] console tiruan {n}', { n: c.node.name })}\x1b[0m\r\n` }); }, 100);
   return ws;
 }
 function connectConsole(c) {
@@ -1820,14 +1823,14 @@ function closeConsole(c) {
 }
 function openConsole(dev) {
   const n = dev.node;
-  if (!n.running) return toast(`${n.name} belum menyala. Klik tombol power dulu.`);
+  if (!n.running) return toast(t('{n} belum menyala. Klik tombol power dulu.', { n: n.name }));
   const open = consoles.get(n.id);
   if (open) { open.win.classList.remove('min'); focusConsole(open); return; }
 
   const win = document.createElement('div');
   win.className = 'conwin hud';
   win.innerHTML = `<div class="bar"><span class="dot"></span><span class="ttl"></span><span class="sub"></span>
-      <button data-a="re" title="Sambung ulang">↻</button><button data-a="min" title="Kecilkan">–</button><button data-a="x" title="Tutup">✕</button></div>
+      <button data-a="re" title="${t('Sambung ulang')}">↻</button><button data-a="min" title="${t('Kecilkan')}">–</button><button data-a="x" title="${t('Tutup')}">✕</button></div>
     <div class="screen"></div>`;
   win.querySelector('.ttl').textContent = n.name;
   win.querySelector('.sub').textContent = `telnet :${n.port}`;
@@ -1906,8 +1909,31 @@ renderer.setAnimationLoop(now => {
 
 $('#btnReset').onclick = () => resetCamera(true);
 $('#btnBack').onclick = goBack;
+// --- bahasa (ID / EN)
+$('#btnLang').textContent = getLang().toUpperCase();
+$('#btnLang').onclick = () => setLang(getLang() === 'id' ? 'en' : 'id');
+$('#btnEdit').textContent = t('✥ Edit rak'); $('#btnDesign').textContent = t('✎ Desain');
+onLang(l => {
+  $('#btnLang').textContent = l.toUpperCase();
+  $('#btnView').textContent = t(ISO ? '◇ Isometrik' : '▣ Ruangan');
+  $('#btnEdit').textContent = t(editMode ? '✔ Selesai edit' : '✥ Edit rak');
+  $('#btnDesign').textContent = t(designMode ? '✔ Selesai desain' : '✎ Desain');
+  renderHelp();
+  const old = roomGroup.getObjectByName('apar');              // papan APAR di dinding
+  if (old) { const es = labelMesh(t('APAR'), 0.16, 0.06, { color: '#fff', bg: '#c8262b', align: 'center' }); es.name = 'apar'; es.position.copy(old.position); roomGroup.remove(old); roomGroup.add(es); }
+  for (const b of document.querySelectorAll('.conwin .bar button[data-a]')) b.title = t({ re: 'Sambung ulang', min: 'Kecilkan', x: 'Tutup' }[b.dataset.a]);
+  cancelDrag();
+  setLabelMode(labelMode); setCableMode(cableMode);           // teks tombol + gambar ulang kabel
+  if (LAB) {
+    if (DEMO) { LAB.lab.name = t('DEMO (tanpa PNETLab)'); $('#labName').textContent = LAB.lab.name; }
+    if (LAB.nodes.length || LAB.lab.file) { $('#labMeta').textContent = labMetaText(); }
+    buildWorld(LAB);                                          // papan meja, layar laptop, daftar perangkat
+    if (designMode) { select(null); setPlacing(placing); refreshDesignPanel(); }
+  }
+  if ($('#login').style.display === 'block') showLogin(true);
+});
 $('#btnView').onclick = () => setView(!ISO);
-$('#btnView').textContent = ISO ? '◇ Isometrik' : '▣ Ruangan'; $('#btnView').classList.toggle('on', ISO);
+$('#btnView').textContent = t(ISO ? '◇ Isometrik' : '▣ Ruangan'); $('#btnView').classList.toggle('on', ISO);
 // toolbar bisa dilipat
 const setCollapsed = c => { $('#top').classList.toggle('collapsed', c); $('#btnCollapse').textContent = c ? '▸' : '▾'; localStorage.setItem('pnet3d.collapsed', c ? '1' : ''); };
 $('#btnCollapse').onclick = () => setCollapsed(!$('#top').classList.contains('collapsed'));
@@ -1942,20 +1968,20 @@ function renderDevList(force = false) {
   devSig = sig;
   const devs = [...deviceIndex.values()].sort((a, b) => (a.laptop - b.laptop) || ((a.rack ?? 0) - (b.rack ?? 0)) || ((b.u ?? 0) - (a.u ?? 0)) || ((a.desk ?? 0) - (b.desk ?? 0)) || ((a.s ?? 0) - (b.s ?? 0)));
   const on = devs.filter(d => d.node.running).length;
-  $('#devCount').textContent = `${devs.length} · ${on} menyala`;
+  $('#devCount').textContent = t('{n} · {on} menyala', { n: devs.length, on });
   const rows = $('#devRows'); rows.innerHTML = '';
-  if (!devs.length) rows.innerHTML = '<div class="meta">Belum ada perangkat.</div>';
+  if (!devs.length) rows.innerHTML = `<div class="meta">${t('Belum ada perangkat.')}</div>`;
   for (const d of devs) {
     const r = document.createElement('div'); r.className = 'dv'; r.dataset.st = devState(d);
     r.dataset.q = `${d.node.name} ${d.node.type} ${slotName(posOf(d))}`.toLowerCase();
-    r.innerHTML = '<span class="dot"></span><div class="nm"><b></b><span></span></div><button data-a="pw"></button><button data-a="con" title="Buka console">⌨</button>';
+    r.innerHTML = '<span class="dot"></span><div class="nm"><b></b><span></span></div><button data-a="pw"></button><button data-a="con" title="' + t('Buka console') + '">⌨</button>';
     r.querySelector('b').textContent = d.node.name;
     r.querySelector('.nm span').textContent = `${d.node.type} · ${slotName(posOf(d))}`;
     const pw = r.querySelector('[data-a="pw"]'), con = r.querySelector('[data-a="con"]');
-    pw.textContent = '⏻'; pw.title = d.node.running ? 'Matikan' : 'Nyalakan'; pw.disabled = booting.has(d);
+    pw.textContent = '⏻'; pw.title = t(d.node.running ? 'Matikan' : 'Nyalakan'); pw.disabled = booting.has(d);
     con.disabled = !d.node.running;
     r.querySelector('.nm').onclick = () => focusDevice(d);
-    r.querySelector('.nm').title = 'Klik untuk fokus kamera ke perangkat ini';
+    r.querySelector('.nm').title = t('Klik untuk fokus kamera ke perangkat ini');
     r.onmouseenter = () => setHoverDev(d); r.onmouseleave = () => setHoverDev(null);
     pw.onclick = () => power(d).then(renderDevList);
     con.onclick = () => openConsole(d);
@@ -1968,7 +1994,7 @@ renderer.domElement.addEventListener('dblclick', ev => {   // klik dua kali pera
   const d = pickDevice(ev);
   if (d) focusDevice(d);
 });
-$('#btnReload').onclick = () => reloadTopology().then(() => toast('Topologi dimuat ulang', 'ok')).catch(e => toast(e.message, 'err'));
+$('#btnReload').onclick = () => reloadTopology().then(() => toast(t('Topologi dimuat ulang'), 'ok')).catch(e => toast(e.message, 'err'));
 $('#btnRetry').onclick = loadLab;
 $('#btnEdit').onclick = () => LAB && setEditMode(!editMode);
 $('#btnLabels').onclick = () => setLabelMode({ ends: 'mid', mid: 'off', off: 'ends' }[labelMode]);
@@ -1978,5 +2004,6 @@ setCableMode(cableMode);
 $('#btnAddRack').onclick = addRack;
 $('#btnDelRack').onclick = removeLastRack;
 $('#btnResetLayout').onclick = resetLayout;
+renderHelp();
 window.__rack = { scene, camera, controls, get lab() { return LAB; }, get racks() { return racks; }, get layout() { return layout; }, portIndex, deviceIndex, occupancy, uY, FRONT_Z }; // debug
 loadLab();

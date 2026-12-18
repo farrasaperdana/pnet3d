@@ -53,6 +53,7 @@ panel **Mode desain** muncul untuk memilih atau membuat lab. Butuh Node >= 20.18
   di meja kerja (3 laptop per meja; meja baru otomatis ditambahkan berbaris ke depan): tombol power di pojok keyboard, **klik layar = console**,
   port ethernet di sisi kiri. Kabel laptop turun lewat belakang meja dan menyusuri lantai ke cable manager rak.
   Di Mode edit rak laptop bisa digeser antar-posisi meja.
+- **Dua bahasa** (tombol ID / EN): Indonesia dan Inggris, bahasa awal mengikuti browser, `?lang=en|id` memaksa salah satu. Kamus di `public/i18n.js`; pesan error bridge diterjemahkan di browser.
 - **Dua tampilan** (tombol ▣ Ruangan / ◇ Isometrik): ruangan lab dengan dinding, atau pulau lantai isometrik dengan kandang kaca, deret server dekoratif, ladder tray, dan monitor dasbor. Pilihan diingat browser; `?iso` di URL memaksa isometrik.
 - **Toolbar ringkas**: tombol berikon, bisa dilipat (▾); bantuan dan legenda LED lewat tombol **?** (tampil otomatis sekali).
 - **Daftar perangkat** (☰ Perangkat): cari, klik nama untuk fokus kamera, tombol power dan console per perangkat.

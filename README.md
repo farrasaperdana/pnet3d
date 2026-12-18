@@ -22,6 +22,7 @@ Everything you do in 3D changes the real PNETLab lab, using **your own PNETLab s
 - Rack edit mode (drag devices between slots/racks), rack names, automatic cable labels, tidy cable routing.
 - Design mode: create/open labs, add devices from the PNETLab template catalog, rename, change interface count, delete.
 - Two views: lab room, or an isometric raised-floor island.
+- English and Indonesian UI (ID / EN button; picked from the browser language, `?lang=en|id` forces one).
 - Multi-user: each request uses the browser's PNETLab cookie, so accounts, permissions and active labs stay separate.
   The bridge stores **no passwords and no sessions**.
 
@@ -89,6 +90,8 @@ Open `http://127.0.0.1:8090/rack.html?demo` (fake lab, nothing is sent to PNETLa
 Lab jaringan 3D di atas PNETLab: router dan switch di rak, PC (VPCS) berupa laptop di meja, kabel dicolok dan dicabut
 di 3D, dan console tiap perangkat terbuka di jendela sendiri. Semua aksi mengubah lab PNETLab asli dengan **sesi
 PNETLab Anda sendiri**. Proyek komunitas, bukan produk resmi PNETLab.
+
+Antarmuka tersedia dalam bahasa Indonesia dan Inggris (tombol ID / EN, otomatis mengikuti bahasa browser).
 
 **Pasang:**
 1. Unduh `pnet3d.tar.gz` dari halaman [Releases](../../releases), kirim ke server: `scp pnet3d.tar.gz root@<server>:/tmp/`
