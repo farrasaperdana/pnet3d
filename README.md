@@ -8,6 +8,11 @@ Everything you do in 3D changes the real PNETLab lab, using **your own PNETLab s
 
 *Bahasa Indonesia: lihat [di bawah](#bahasa-indonesia).*
 
+| Room view | Isometric view |
+|---|---|
+| ![Room view](docs/img/room.png) | ![Isometric view](docs/img/iso.png) |
+
+
 ## Features
 
 - Racks are filled from the lab's nodes (IOL routers/switches); VPCS nodes are drawn as laptops on desks.

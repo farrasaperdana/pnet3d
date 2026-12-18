@@ -1916,7 +1916,7 @@ setCollapsed(!!localStorage.getItem('pnet3d.collapsed'));
 const setHelp = on => { $('#help').style.display = on ? 'block' : 'none'; $('#btnHelp').classList.toggle('on', on); };
 $('#btnHelp').onclick = () => setHelp($('#help').style.display !== 'block');
 $('#helpClose').onclick = () => setHelp(false);
-if (!localStorage.getItem('pnet3d.helpSeen')) { setHelp(true); localStorage.setItem('pnet3d.helpSeen', '1'); }
+if (!localStorage.getItem('pnet3d.helpSeen') && !new URLSearchParams(location.search).has('shot')) { setHelp(true); localStorage.setItem('pnet3d.helpSeen', '1'); }
 
 // --- daftar perangkat: cari, fokus kamera, power, console
 let devPanelOn = false;
