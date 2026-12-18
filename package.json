@@ -1,6 +1,6 @@
 {
   "name": "pnet3d",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "3D rack scene for PNETLab: plug cables, power and console devices in 3D (multi-user, per-user PNETLab session)",
   "type": "module",
