@@ -1,0 +1,101 @@
+# Fitur & arsitektur PNET 3D
+
+Scene rak 3D untuk PNETLab, **multi-user**: setiap request memakai sesi PNETLab milik
+pengguna yang membuka halaman (cookie diteruskan), jadi akun, hak akses, dan lab aktif terpisah per orang.
+Bridge tidak menyimpan password maupun sesi.
+
+```
+Browser (3D) ──HTTP + WebSocket (cookie PNETLab pengguna)──> bridge ──HTTPS──> PNETLab /api/labs/session/*
+                                                                   └─telnet──> console node milik lab pengguna
+```
+
+- **prod** — dipasang di server PNETLab di path `/3d/` (lihat [deploy/DEPLOY.md](../deploy/DEPLOY.md)). Login lewat halaman
+  login PNETLab biasa.
+- **dev** — di PC Anda (`PNET3D_MODE=dev`). Login lewat panel uji; cookie PNETLab disimpan browser untuk localhost.
+
+## Jalankan
+```powershell
+cd pnet3d-bridge
+npm install
+copy .env.example .env   # isi PNET_URL dengan alamat PNETLab Anda
+npm start
+```
+Buka http://127.0.0.1:8090, isi username, password, dan captcha, lalu buka scene 3D. Bila belum ada lab yang dibuka,
+panel **Mode desain** muncul untuk memilih atau membuat lab. Butuh Node >= 20.18.
+
+## Scene 3D — `http://127.0.0.1:8090/rack.html`
+- Rak A berisi node IOL (router/switch), rak B berisi node VPCS (server/endpoint). Isi rak dibaca dari lab.
+- Kabel digambar dari topologi asli. Warna mengikuti nama network: CORE biru, BORDER oranye, USER kuning,
+  IOT hijau, ADMIN/SERVER ungu. Network dengan lebih dari 2 endpoint disambung lewat patch panel di rak B.
+- Klik port kosong lalu port kosong lain untuk colok (`/api/links`). Klik kabel untuk cabut (eksperimental).
+  Klik tombol power untuk start/stop. Klik port **CON** biru untuk membuka console di overlay laptop.
+  Setiap aksi yang mengubah PNETLab meminta konfirmasi.
+- LED power dan LED port diperbarui setiap 4 detik dari `/api/nodes`.
+- `rack.html?demo` = data tiruan tanpa PNETLab, untuk mengembangkan tampilan 3D offline.
+- **Mode kabel** (tombol "Kabel"): *rapi* (bawaan) = kabel dirutekan lewat cable manager vertikal di sisi kanan
+  tiap rak dan ladder tray di atas rak untuk antar-rak, tiap kabel punya lajur sendiri. *bebas* = kabel menjuntai langsung
+  dari port ke port. Pilihan diingat browser.
+- **Label kabel otomatis** (tombol "Label kabel"): *ujung* = tag di dekat tiap konektor berisi tujuan kabel
+  (`→ SW1 e0/1`) dan nama network, *tengah* = satu tag nama network di tengah kabel, *mati*. Label dibuat dari
+  topologi, jadi ikut berubah saat kabel dicolok/dicabut atau perangkat dipindah. Pilihan mode diingat browser.
+- **Mode edit rak** (tombol di HUD): drag perangkat ke slot U lain atau ke rak lain. Bayangan hijau berarti slot
+  kosong, merah berarti terisi (perangkat dikembalikan). Kabel ikut bergerak. Ada juga tombol **+ Tambah rak**,
+  **− Hapus rak terakhir** (hanya bila kosong), dan **Reset layout**. Esc membatalkan geser.
+  Layout disimpan otomatis di `layouts/<lab-id>.json` (`GET`/`PUT /api/layout/:key`). **Hanya tampilan 3D**:
+  posisi node di PNETLab tidak berubah.
+- **Mode desain** (tombol di HUD) — merancang topologi dari nol. **Mengubah lab di PNETLab**, setiap aksi minta konfirmasi:
+  buat lab baru (kosong) atau buka lab lain di folder yang sama, pilih template dari katalog PNETLab lalu klik slot kosong
+  di rak untuk menambah perangkat, klik perangkat untuk memilih/menghapus (harus mati). Setelah itu colok kabel di mode biasa.
+  Perangkat terpilih bisa **diganti nama** dan **diubah jumlah interface**-nya (IOL: jumlah grup port, 1 grup = 4 port
+  `e<grup>/0-3`, maks 16; QEMU/Docker: jumlah NIC; VPCS tetap 1). Ubah interface hanya saat perangkat mati.
+- **Rak 32U** (±1,5 m): perangkat baru otomatis dipasang dari slot paling atas ke bawah.
+- **Ruangan & meja kerja**: rak berada di ruang lab (dinding, AC, jam, layar NOC, tanaman). Meja lebar tanpa kursi supaya port laptop mudah diklik. **VPCS digambar sebagai laptop**
+  di meja kerja (3 laptop per meja; meja baru otomatis ditambahkan berbaris ke depan): tombol power di pojok keyboard, **klik layar = console**,
+  port ethernet di sisi kiri. Kabel laptop turun lewat belakang meja dan menyusuri lantai ke cable manager rak.
+  Di Mode edit rak laptop bisa digeser antar-posisi meja.
+- **Dua tampilan** (tombol ▣ Ruangan / ◇ Isometrik): ruangan lab dengan dinding, atau pulau lantai isometrik dengan kandang kaca, deret server dekoratif, ladder tray, dan monitor dasbor. Pilihan diingat browser; `?iso` di URL memaksa isometrik.
+- **Toolbar ringkas**: tombol berikon, bisa dilipat (▾); bantuan dan legenda LED lewat tombol **?** (tampil otomatis sekali).
+- **Daftar perangkat** (☰ Perangkat): cari, klik nama untuk fokus kamera, tombol power dan console per perangkat.
+  Fokus ke perangkat (juga klik dua kali) menyorot & menyusun label kabel perangkat itu; **◀ Kembali** / Esc kembali ke sudut sebelumnya.
+- **Urungkan**: colok dan cabut kabel (2 ujung) langsung dijalankan tanpa dialog; toast menampilkan tombol **Urungkan** selama ±9 detik.
+- **Colok kabel mudah**: setelah klik port asal, muncul **daftar port kosong** di kanan (per perangkat, bisa dicari);
+  arahkan kursor ke tombol port untuk pratinjau kabel, klik untuk menyambung. Atau klik **di dekat** port tujuan di 3D:
+  ujung kabel menempel (magnet) ke port kosong terdekat dari kursor, port itu disorot biru.
+- **Animasi**: kamera meluncur masuk saat dibuka, tombol "Reset kamera" terbang mulus, **klik dua kali perangkat = kamera
+  fokus ke perangkat itu**. Kabel baru "tumbuh" dari port asal, kabel yang dicabut menyusut, perangkat meluncur ke slot
+  baru saat digeser, LED berkedip kuning selama start/stop, layar laptop memudar saat boot, jendela console & toast
+  beranimasi. Bayangan hanya dihitung ulang saat scene berubah supaya tetap ringan.
+- **Nama rak**: klik papan nama di atas rak (mode biasa atau Mode edit rak), isi nama baru; kosongkan untuk nama bawaan.
+  Disimpan di layout per lab (tampilan 3D saja, tidak mengubah PNETLab).
+
+## Catatan
+- **Password dan sesi tidak disimpan di bridge.** Sesi PNETLab ada di cookie browser masing-masing pengguna; restart
+  bridge tidak membuat pengguna logout. Lab aktif tiap pengguna diingat di cookie `pnet3d_lab`.
+- Request yang mengubah sesuatu wajib header `X-Pnet3d: 1` + `Origin` sama (CSRF); WebSocket console dicek `Origin`.
+- Bridge hanya listen di `127.0.0.1` (prod: di balik Apache).
+- Sertifikat HTTPS PNETLab kedaluwarsa → `PNET_INSECURE_TLS=1` mematikan verifikasi TLS **hanya** untuk request ke PNETLab.
+  Lebih baik minta admin memperbarui sertifikatnya, lalu set ke `0`.
+- PNETLab = Laravel: setiap request wajib header `X-XSRF-TOKEN` (dari cookie `XSRF-TOKEN`) dan body **JSON**.
+- Console WebSocket hanya mau menyambung ke port milik node di lab (bukan proxy port bebas), dan hanya bila node running.
+
+## API bridge (untuk frontend 3D)
+| Method | Path | Body | Fungsi |
+|---|---|---|---|
+| GET | `/api/status` | – | sudah login? lab apa |
+| POST | `/api/login/captcha` | – | `{img}` captcha (**dev saja**) |
+| POST | `/api/login` | `{username,password,captcha}` | login (**dev saja**) |
+| POST | `/api/logout` | – | logout (**dev saja**) |
+| POST | `/api/keepalive` | – | perpanjang sesi PNETLab |
+| GET | `/api/lab` | – | node (status, port, interfaces), network |
+| POST | `/api/nodes/:id/start` / `stop` | – | power |
+| POST | `/api/links` | `{src_id,src_if,dst_id,dst_if,name?}` | colok kabel (p2p) |
+| POST | `/api/unplug` | `{node_id,if_id}` | lepas satu interface (network `""`, cara UI PNETLab) |
+| POST | `/api/networks/:id/delete` | – | cabut kabel p2p (hapus network) |
+| GET | `/api/labs?folder=` | – | daftar folder & lab |
+| POST | `/api/labs/create` | `{name,folder?}` | buat lab kosong lalu buka |
+| POST | `/api/labs/open` | `{path}` | ganti lab aktif |
+| GET | `/api/templates` | – | katalog template perangkat |
+| POST | `/api/nodes/add` | `{template,name?,left?,top?}` | tambah node (`nodes/add`, terverifikasi) |
+| POST | `/api/nodes/:id/edit` | `{name?, ethernet?}` | ganti nama / jumlah interface (ethernet hanya saat mati) |
+| POST | `/api/nodes/:id/delete` | – | hapus node (harus mati) |
+| WS | `/console?node=<id>` | byte terminal | console telnet node |

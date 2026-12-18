@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PNET 3D — Rak Lab</title>
+<link rel="stylesheet" href="vendor/xterm/css/xterm.css">
+<style>
+  :root { --bg:#0b0f14; --panel:rgba(18,24,32,.92); --line:#2a3644; --fg:#dde5ee; --mut:#8b99a8; --acc:#4aa3ff; --ok:#3fb950; --bad:#f85149; --warn:#d29922; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; overflow:hidden; background:var(--bg); color:var(--fg); font:13px/1.45 system-ui, "Segoe UI", sans-serif; }
+  #scene { position:fixed; inset:0; }
+  .hud { position:fixed; background:var(--panel); border:1px solid var(--line); border-radius:10px; backdrop-filter: blur(6px); }
+  #top { top:12px; left:12px; padding:10px 12px; max-width:min(440px, calc(100vw - 24px)); }
+  #top h1 { margin:0 0 2px; font-size:14px; font-weight:600; }
+  #top .tophead { display:flex; align-items:flex-start; gap:8px; }
+  #top .tophead .ttl { flex:1; min-width:0; }
+  #top.collapsed #mainBtns, #top.collapsed #saveState { display:none; }
+  #top.collapsed .meta#labMeta { display:none; }
+  button.ico { padding:4px 9px; min-width:30px; }
+  button.on { background:#17375c; border-color:var(--acc); color:#cfe6ff; }
+  #help { display:none; padding-right:34px; }
+  #help #helpClose { position:absolute; top:6px; right:6px; padding:0 7px; }
+  #help .legend { display:flex; gap:12px; margin-top:6px; }
+  #help .legend i { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:5px; vertical-align:middle; }
+  #devPanel { top:12px; right:12px; width:min(290px, calc(100vw - 24px)); max-height:calc(100vh - 90px); overflow:auto; padding:10px; display:none; z-index:14; animation:conIn .18s ease-out; }
+  #devPanel .pp-head { display:flex; align-items:center; gap:6px; margin-bottom:8px; }
+  #devPanel .pp-head button { margin-left:auto; padding:0 7px; }
+  #devPanel input { width:100%; padding:5px 8px; margin-bottom:6px; background:#0c1116; border:1px solid var(--line); border-radius:6px; color:var(--fg); font:inherit; }
+  .dv { display:flex; align-items:center; gap:7px; padding:5px 4px; border-top:1px solid var(--line); border-radius:4px; }
+  .dv:hover { background:#1c2631; }
+  .dv .dot { width:8px; height:8px; border-radius:50%; background:#4b5563; flex:none; }
+  .dv[data-st="on"] .dot { background:var(--ok); }
+  .dv[data-st="boot"] .dot { background:var(--warn); }
+  .dv .nm { flex:1; min-width:0; cursor:pointer; }
+  .dv .nm b { display:block; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .dv .nm span { color:var(--mut); font-size:11px; }
+  .dv button { padding:2px 7px; font-size:12px; }
+  .dv button:disabled { opacity:.35; cursor:default; }
+  .toast .act { margin-left:10px; padding:1px 8px; font-size:12px; }
+  #top .meta { color:var(--mut); font-size:12px; }
+  #top .btns { display:flex; gap:6px; margin-top:8px; flex-wrap:wrap; }
+  button { padding:5px 10px; border-radius:6px; border:1px solid var(--line); background:#1c2631; color:var(--fg); font:inherit; cursor:pointer; transition:background .15s, border-color .15s, transform .1s; }
+  button:active { transform:scale(.97); }
+  @keyframes conIn { from { opacity:0; transform:translateY(8px) scale(.97); } to { opacity:1; transform:none; } }
+  @keyframes conOut { to { opacity:0; transform:translateY(6px) scale(.97); } }
+  @keyframes toastIn { from { opacity:0; transform:translateX(16px); } to { opacity:1; transform:none; } }
+  .conwin { animation:conIn .2s ease-out; }
+  .conwin.closing { animation:conOut .16s ease-in forwards; pointer-events:none; }
+  .toast { animation:toastIn .22s ease-out; transition:opacity .25s, transform .25s; }
+  .toast.out { opacity:0; transform:translateX(16px); }
+  #design, #mode, #login { transition:opacity .2s; }
+  button:hover { border-color:var(--acc); }
+  button.primary { background:var(--acc); border-color:var(--acc); color:#fff; }
+  #help { bottom:12px; left:12px; padding:8px 12px; color:var(--mut); font-size:12px; max-width:min(520px, calc(100vw - 24px)); }
+  #help b { color:var(--fg); font-weight:600; }
+  #tip { position:fixed; pointer-events:none; padding:6px 9px; font-size:12px; border-radius:6px; background:#0d1117; border:1px solid var(--line); display:none; z-index:20; white-space:nowrap; }
+  #tip .k { color:var(--mut); }
+  #portPick { top:56px; right:12px; width:min(300px, calc(100vw - 24px)); max-height:calc(100vh - 140px); overflow:auto; padding:10px; display:none; z-index:16; animation:conIn .18s ease-out; }
+  #portPick .pp-head { display:flex; align-items:center; gap:6px; margin-bottom:8px; font-size:13px; }
+  #portPick .pp-head button { margin-left:auto; padding:1px 8px; }
+  #portPick input { width:100%; padding:5px 8px; margin-bottom:6px; background:#0c1116; border:1px solid var(--line); border-radius:6px; color:var(--fg); font:inherit; }
+  #portPick .pp-dev { padding:6px 0; border-top:1px solid var(--line); }
+  #portPick .pp-name { font-size:12px; margin-bottom:4px; }
+  #portPick .pp-ports { display:flex; flex-wrap:wrap; gap:4px; }
+  #portPick .pp-ports button { padding:3px 8px; font-family:Consolas, ui-monospace, monospace; font-size:12px; }
+  #portPick .pp-ports button:hover { background:var(--acc); border-color:var(--acc); color:#fff; }
+  #mode { top:12px; left:50%; transform:translateX(-50%); padding:7px 14px; display:none; color:#fff; background:rgba(74,163,255,.9); border-color:var(--acc); }
+  #toasts { position:fixed; right:12px; bottom:12px; display:flex; flex-direction:column; gap:6px; z-index:60; align-items:flex-end; }
+  .toast { background:var(--panel); border:1px solid var(--line); border-left:3px solid var(--acc); padding:7px 11px; border-radius:6px; max-width:380px; }
+  .toast.err { border-left-color:var(--bad); }
+  .toast.ok { border-left-color:var(--ok); }
+  /* Laptop console */
+  #consoles { position:fixed; inset:0; pointer-events:none; z-index:30; }
+  .conwin { position:fixed; pointer-events:auto; width:min(460px, calc(100vw - 16px)); height:min(300px, 50vh); min-width:280px; min-height:160px;
+            display:flex; flex-direction:column; padding:6px; background:#20262e; border-color:#3a4552; border-radius:10px;
+            box-shadow:0 14px 40px rgba(0,0,0,.55); resize:both; overflow:hidden; }
+  .conwin.active { border-color:var(--acc); }
+  .conwin .bar { display:flex; align-items:center; gap:6px; margin:0 2px 6px; color:var(--mut); font-size:12px; cursor:move; user-select:none; touch-action:none; }
+  .conwin .bar .ttl { color:var(--fg); font-weight:600; }
+  .conwin .bar button { padding:1px 8px; cursor:pointer; }
+  .conwin .bar button[data-a="re"] { margin-left:auto; }
+  .conwin .dot { width:8px; height:8px; border-radius:50%; background:#8b949e; flex:none; }
+  .conwin[data-state="open"] .dot { background:var(--ok); }
+  .conwin[data-state="connecting"] .dot { background:#d29922; }
+  .conwin[data-state="closed"] .dot { background:var(--bad); }
+  .conwin .screen { flex:1; min-height:0; background:#000; border:4px solid #0b0d10; border-radius:5px; padding:3px; }
+  .conwin.min { height:auto !important; min-height:0; resize:none; }
+  .conwin.min .screen { display:none; }
+  .conwin.min .bar { margin-bottom:0; }
+  #design { top:12px; right:12px; width:min(300px, calc(100vw - 24px)); padding:12px; display:none; max-height:calc(100vh - 24px); overflow:auto; z-index:15; }
+  #design h2 { margin:0 0 4px; font-size:14px; }
+  #design label { display:block; color:var(--mut); font-size:12px; margin:10px 0 4px; }
+  #design input, #design select { width:100%; padding:6px 8px; background:#0c1116; border:1px solid var(--line); border-radius:6px; color:var(--fg); font:inherit; }
+  #design .row { display:flex; gap:6px; margin-top:6px; }
+  #design .row > input, #design .row > select { flex:1; min-width:0; }
+  #design hr { border:0; border-top:1px solid var(--line); margin:12px 0 4px; }
+  #dsList { max-height:220px; overflow:auto; border:1px solid var(--line); border-radius:6px; margin-top:6px; }
+  #dsList div { padding:5px 8px; cursor:pointer; border-bottom:1px solid #1d2733; font-size:12px; }
+  #dsList div:hover { background:#1c2631; }
+  #dsList div.sel { background:var(--acc); color:#fff; }
+  #dsList .id { color:var(--mut); font-size:11px; }
+  #dsList div.sel .id { color:#dbeaff; }
+  button.danger { border-color:var(--bad); color:#ffb4ae; }
+  #login { inset:0; margin:auto; width:min(380px, calc(100vw - 24px)); height:fit-content; padding:18px; display:none; z-index:40; }
+  #login h2 { margin:0 0 6px; font-size:15px; }
+  #login p { color:var(--mut); margin:0 0 12px; }
+</style>
+<script type="importmap">
+  { "imports": { "three": "./vendor/three/build/three.module.js", "three/addons/": "./vendor/three/examples/jsm/" } }
+</script>
+</head>
+<body>
+<div id="scene"></div>
+
+<div id="top" class="hud">
+  <div class="tophead">
+    <div class="ttl"><h1 id="labName">Memuat lab…</h1><div class="meta" id="labMeta"></div></div>
+    <button id="btnCollapse" class="ico" title="Lipat / buka toolbar">▾</button>
+  </div>
+  <div class="btns" id="mainBtns">
+    <button id="btnReset" title="Kembali ke sudut pandang awal">⟲ Kamera</button>
+    <button id="btnBack" style="display:none" title="Kembali ke sudut pandang sebelum fokus (Esc)">◀ Kembali</button>
+    <button id="btnView" title="Ganti tampilan: ruangan / isometrik">▣ Ruangan</button>
+    <button id="btnDevices" title="Daftar perangkat: cari, fokus, power, console">☰ Perangkat</button>
+    <button id="btnEdit" title="Geser perangkat antar slot dan rak">✥ Edit rak</button>
+    <button id="btnDesign" title="Buka/buat lab, tambah atau hapus perangkat">✎ Desain</button>
+    <button id="btnLabels" title="Mode label kabel">Label: ujung</button>
+    <button id="btnCables" title="Mode rute kabel">Kabel: rapi</button>
+    <button id="btnReload" class="ico" title="Muat ulang topologi dari PNETLab">↻</button>
+    <button id="btnHelp" class="ico" title="Bantuan">?</button>
+    <a id="lnkPanel" href="./" target="_blank"><button class="ico" title="Panel uji">⚙</button></a>
+    <button id="btnTile" style="display:none" title="Susun semua jendela console berdampingan">▦ Susun console</button>
+    <button id="btnCloseAll" style="display:none" title="Tutup semua jendela console">✕ Console</button>
+  </div>
+  <div class="btns" id="editBtns" style="display:none">
+    <button id="btnAddRack">+ Tambah rak</button>
+    <button id="btnDelRack">− Hapus rak terakhir</button>
+    <button id="btnResetLayout">Reset layout</button>
+  </div>
+  <div class="meta" id="saveState" style="margin-top:6px"></div>
+</div>
+
+<div id="mode" class="hud"></div>
+<div id="portPick" class="hud">
+  <div class="pp-head"><span>Sambungkan <b id="ppFrom"></b> ke:</span><button id="ppCancel" title="Batal (Esc)">✕</button></div>
+  <input id="ppSearch" placeholder="cari perangkat…">
+  <div id="ppList"></div>
+</div>
+
+<div id="help" class="hud">
+  <button id="helpClose" class="ico" title="Tutup bantuan">✕</button>
+  <b>Klik port kosong</b>, lalu pilih port tujuan di daftar kanan (atau klik di dekat port tujuan) untuk colok kabel ·
+  <b>Klik kabel</b> untuk cabut · <b>Klik tombol power</b> untuk start/stop ·
+  <b>Klik port CON</b> (biru) / layar laptop untuk console · <b>Klik dua kali</b> perangkat untuk fokus ·
+  <b>Esc</b> batal / kembali · drag = putar, scroll = zoom
+  <div class="legend"><span><i style="background:#3fb950"></i>menyala</span><span><i style="background:#d29922"></i>sedang start/stop</span><span><i style="background:#4b5563"></i>mati</span></div>
+</div>
+
+<div id="devPanel" class="hud">
+  <div class="pp-head"><b>Perangkat</b><span class="meta" id="devCount"></span><button id="devClose" class="ico" title="Tutup">✕</button></div>
+  <input id="devSearch" placeholder="cari perangkat…">
+  <div id="devRows"></div>
+</div>
+
+<div id="design" class="hud">
+  <h2>Mode desain</h2>
+  <div class="meta">Lab aktif: <b id="dsLab">-</b></div>
+  <label>Buka lab · folder <b id="dsFolder">/</b></label>
+  <div class="row"><select id="dsLabs"></select><button id="dsOpen">Buka</button></div>
+  <label>Buat lab baru (kosong) di folder ini</label>
+  <div class="row"><input id="dsNewName" placeholder="NAMA_LAB_BARU"><button id="dsCreate">Buat</button></div>
+  <hr>
+  <label>Katalog perangkat</label>
+  <input id="dsSearch" placeholder="cari template… (iol, vpcs, linux)">
+  <div id="dsList"></div>
+  <label>Nama perangkat (opsional)</label>
+  <input id="dsNodeName" placeholder="mis. R1, SW-CORE, PC1">
+  <div class="meta" id="dsHint" style="margin-top:8px">Pilih template, lalu klik slot kosong di rak.</div>
+  <hr>
+  <div id="dsSel" class="meta">Klik perangkat di rak untuk memilihnya.</div>
+</div>
+
+<div id="tip"></div>
+<div id="toasts"></div>
+
+<div id="consoles"></div>
+
+<div id="login" class="hud">
+  <h2>Belum login ke PNETLab</h2>
+  <p id="loginMsg">Login dulu di panel uji (username, password, captcha), lalu kembali ke sini.</p>
+  <div style="display:flex; gap:8px">
+    <a id="loginLink" href="./" target="_blank"><button class="primary">Login PNETLab</button></a>
+    <button id="btnRetry">Saya sudah login</button>
+  </div>
+</div>
+
+<script src="vendor/xterm/lib/xterm.js"></script>
+<script src="vendor/xterm-fit/lib/addon-fit.js"></script>
+<script type="module" src="rack.js"></script>
+</body>
+</html>

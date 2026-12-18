@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PNET 3D Bridge — panel uji</title>
+<link rel="stylesheet" href="vendor/xterm/css/xterm.css">
+<style>
+  :root { --bg:#0f1419; --panel:#171e26; --line:#263241; --fg:#d8e0e8; --mut:#8a98a8; --ok:#3fb950; --off:#6e7681; --acc:#4aa3ff; --bad:#f85149; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.45 system-ui, "Segoe UI", sans-serif; background:var(--bg); color:var(--fg); }
+  header { display:flex; align-items:center; gap:12px; padding:10px 16px; border-bottom:1px solid var(--line); }
+  header h1 { font-size:15px; margin:0; font-weight:600; }
+  header .st { color:var(--mut); font-size:13px; margin-left:auto; }
+  main { display:grid; grid-template-columns: 420px 1fr; height: calc(100vh - 45px); }
+  section { padding:14px 16px; overflow:auto; }
+  section + section { border-left:1px solid var(--line); display:flex; flex-direction:column; }
+  h2 { font-size:13px; text-transform:uppercase; letter-spacing:.06em; color:var(--mut); margin:4px 0 10px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:12px; margin-bottom:14px; }
+  label { display:block; font-size:12px; color:var(--mut); margin:8px 0 3px; }
+  input, select { width:100%; padding:7px 9px; background:#0c1116; border:1px solid var(--line); border-radius:6px; color:var(--fg); font:inherit; }
+  button { padding:6px 11px; border-radius:6px; border:1px solid var(--line); background:#1f2a36; color:var(--fg); font:inherit; cursor:pointer; }
+  button:hover { border-color:var(--acc); }
+  button.primary { background:var(--acc); border-color:var(--acc); color:#fff; }
+  .row { display:flex; gap:8px; align-items:center; }
+  .row > * { flex:1; }
+  #captchaImg { height:40px; background:#fff; border-radius:4px; cursor:pointer; flex:0 0 auto; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  td, th { padding:5px 6px; border-bottom:1px solid var(--line); text-align:left; vertical-align:middle; }
+  th { color:var(--mut); font-weight:500; }
+  .led { display:inline-block; width:9px; height:9px; border-radius:50%; background:var(--off); }
+  .led.on { background:var(--ok); box-shadow:0 0 6px var(--ok); }
+  td button { padding:2px 8px; font-size:12px; }
+  #term { flex:1; min-height:300px; background:#000; border-radius:8px; padding:6px; }
+  #log { font:12px ui-monospace, Consolas, monospace; color:var(--mut); white-space:pre-wrap; max-height:120px; overflow:auto; margin-top:10px; }
+  .err { color:var(--bad); }
+  .hidden { display:none; }
+  @media (max-width: 900px) {
+    main { grid-template-columns: 1fr; height:auto; }
+    section + section { border-left:0; border-top:1px solid var(--line); min-height:420px; }
+    header { flex-wrap:wrap; }
+    header .st { margin-left:0; width:100%; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>PNET 3D Bridge · panel uji</h1>
+  <span class="st" id="status">memuat…</span>
+  <a href="rack.html" target="_blank"><button>Buka scene 3D</button></a>
+  <button id="btnLogout" class="hidden">Logout</button>
+</header>
+<main>
+  <section>
+    <div class="card" id="loginCard">
+      <h2>Login PNETLab</h2>
+      <form id="loginForm" autocomplete="off">
+        <label>Username</label><input name="username" required>
+        <label>Password</label><input name="password" type="password" required>
+        <label>Captcha (klik gambar untuk ganti)</label>
+        <div class="row"><img id="captchaImg" alt="captcha"><input name="captcha"></div>
+        <div style="margin-top:12px"><button class="primary" type="submit">Login &amp; buka lab</button></div>
+      </form>
+    </div>
+
+    <div id="labCard" class="hidden">
+      <div class="card">
+        <h2 id="labName">Lab</h2>
+        <div class="row" style="margin-bottom:8px"><button id="btnRefresh">Refresh</button><span style="color:var(--mut);font-size:12px" id="labMeta"></span></div>
+        <table><thead><tr><th></th><th>Node</th><th>Port</th><th></th></tr></thead><tbody id="nodes"></tbody></table>
+      </div>
+
+      <div class="card">
+        <h2>Colok kabel (p2p)</h2>
+        <div class="row"><select id="srcNode"></select><select id="srcIf"></select></div>
+        <div style="text-align:center;color:var(--mut)">⇅</div>
+        <div class="row"><select id="dstNode"></select><select id="dstIf"></select></div>
+        <div style="margin-top:10px" class="row"><button id="btnPlug">Colok</button><button id="btnUnplug" title="Lepas interface sumber (eksperimental)">Cabut sumber</button></div>
+      </div>
+    </div>
+    <div id="log"></div>
+  </section>
+
+  <section>
+    <h2 id="termTitle">Console — pilih node yang running</h2>
+    <div id="term"></div>
+  </section>
+</main>
+
+<script src="vendor/xterm/lib/xterm.js"></script>
+<script src="vendor/xterm-fit/lib/addon-fit.js"></script>
+<script>
+const $ = s => document.querySelector(s);
+const log = (m, err) => { const d = document.createElement('div'); if (err) d.className = 'err'; d.textContent = new Date().toLocaleTimeString() + '  ' + m; $('#log').prepend(d); };
+
+async function api(method, url, body) {
+  const headers = { 'X-Pnet3d': '1' }; if (body) headers['Content-Type'] = 'application/json';
+  const r = await fetch(url.replace(/^\//, ''), { method, headers, body: body ? JSON.stringify(body) : undefined });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
+  return j;
+}
+
+// ---- terminal
+const term = new Terminal({ fontSize: 13, fontFamily: 'Consolas, ui-monospace, monospace', cursorBlink: true, theme: { background: '#000' } });
+const fit = new FitAddon.FitAddon(); term.loadAddon(fit); term.open($('#term')); fit.fit();
+addEventListener('resize', () => fit.fit());
+let ws = null;
+term.onData(d => ws && ws.readyState === 1 && ws.send(new TextEncoder().encode(d)));
+
+function openConsole(node) {
+  if (ws) ws.close();
+  term.reset(); $('#termTitle').textContent = 'Console — ' + node.name;
+  const u = new URL(`console?node=${node.id}`, location.href); u.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+  ws = new WebSocket(u);
+  ws.binaryType = 'arraybuffer';
+  ws.onmessage = e => term.write(typeof e.data === 'string' ? e.data : new Uint8Array(e.data));
+  ws.onopen = () => { term.focus(); setTimeout(() => ws.readyState === 1 && ws.send(new TextEncoder().encode('\r')), 400); };
+}
+
+// ---- login
+async function loadCaptcha() {
+  try { $('#captchaImg').src = (await api('POST', '/api/login/captcha')).img; }
+  catch (e) { log('captcha: ' + e.message, true); }
+}
+$('#captchaImg').onclick = loadCaptcha;
+$('#loginForm').onsubmit = async e => {
+  e.preventDefault();
+  const f = new FormData(e.target);
+  try {
+    const r = await api('POST', '/api/login', Object.fromEntries(f));
+    e.target.password.value = ''; e.target.captcha.value = '';
+    log('login OK sebagai ' + r.user); await refreshStatus();
+  } catch (err) { log('login: ' + err.message, true); loadCaptcha(); }
+};
+$('#btnLogout').onclick = async () => { await api('POST', '/api/logout'); if (ws) ws.close(); refreshStatus(); };
+
+// ---- lab
+let LAB = null;
+async function loadLab() {
+  LAB = await api('GET', '/api/lab');
+  $('#labName').textContent = LAB.lab.name;
+  $('#labMeta').textContent = `session ${LAB.lab.session} · ${LAB.nodes.length} node · ${LAB.networks.length} network`;
+  const tb = $('#nodes'); tb.innerHTML = '';
+  for (const n of LAB.nodes) {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td><span class="led ${n.running ? 'on' : ''}"></span></td><td></td><td>${n.port}</td><td class="row"></td>`;
+    tr.children[1].textContent = `${n.name} (${n.type})`;
+    const act = tr.children[3];
+    const b = (t, fn) => { const x = document.createElement('button'); x.textContent = t; x.onclick = fn; act.append(x); };
+    b(n.running ? 'Stop' : 'Start', () => power(n, n.running ? 'stop' : 'start'));
+    if (n.running) b('Console', () => openConsole(n));
+    tb.append(tr);
+  }
+  for (const [sn, si] of [['#srcNode', '#srcIf'], ['#dstNode', '#dstIf']]) {
+    const sel = $(sn), prev = sel.value; sel.innerHTML = '';
+    for (const n of LAB.nodes) sel.add(new Option(n.name, n.id));
+    if (prev) sel.value = prev;
+    sel.onchange = () => fillIf(sel, $(si)); fillIf(sel, $(si));
+  }
+}
+function fillIf(nodeSel, ifSel) {
+  const n = LAB.nodes.find(x => x.id == nodeSel.value); ifSel.innerHTML = '';
+  for (const i of n?.interfaces ?? []) {
+    const net = LAB.networks.find(x => x.id === i.network_id);
+    ifSel.add(new Option(`${i.name}${net ? ' → ' + net.name : ' (kosong)'}`, i.id));
+  }
+}
+async function power(n, action) {
+  try { log(`${action} ${n.name}…`); await api('POST', `/api/nodes/${n.id}/${action}`); setTimeout(loadLab, 2500); }
+  catch (e) { log(`${action} ${n.name}: ${e.message}`, true); }
+}
+$('#btnRefresh').onclick = () => loadLab().catch(e => log(e.message, true));
+$('#btnPlug').onclick = async () => {
+  const body = { src_id: $('#srcNode').value, src_if: $('#srcIf').value, dst_id: $('#dstNode').value, dst_if: $('#dstIf').value };
+  if (!confirm('Ini MENGUBAH topologi lab di PNETLab. Lanjut?')) return;
+  try { const r = await api('POST', '/api/links', body); log('colok: ' + (r.message || 'OK')); loadLab(); }
+  catch (e) { log('colok: ' + e.message, true); }
+};
+$('#btnUnplug').onclick = async () => {
+  if (!confirm('EKSPERIMENTAL: melepas interface sumber dari network-nya di PNETLab. Lanjut?')) return;
+  try { const r = await api('POST', '/api/unplug', { node_id: $('#srcNode').value, if_id: $('#srcIf').value }); log('cabut: ' + (r.message || 'OK')); loadLab(); }
+  catch (e) { log('cabut: ' + e.message, true); }
+};
+
+async function refreshStatus() {
+  const s = await api('GET', '/api/status');
+  $('#status').textContent = s.loggedIn ? `login: ${s.user} · ${s.lab || 'belum ada lab (pilih di scene 3D)'}` : 'belum login';
+  $('#loginCard').classList.toggle('hidden', s.loggedIn);
+  $('#labCard').classList.toggle('hidden', !s.loggedIn);
+  $('#btnLogout').classList.toggle('hidden', !s.loggedIn);
+  if (s.loggedIn) loadLab().catch(e => log(e.message + (/lab/i.test(e.message) ? ' — buka/buat lab di scene 3D (Mode desain)' : ''), true)); else loadCaptcha();
+}
+refreshStatus().catch(e => log(e.message, true));
+</script>
+</body>
+</html>

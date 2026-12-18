@@ -1,0 +1,32 @@
+{
+  "name": "pnet3d",
+  "version": "0.2.0",
+  "private": true,
+  "description": "3D rack scene for PNETLab: plug cables, power and console devices in 3D (multi-user, per-user PNETLab session)",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node --env-file-if-exists=.env server.js",
+    "pack": "node scripts/pack.mjs"
+  },
+  "dependencies": {
+    "@xterm/addon-fit": "^0.10.0",
+    "@xterm/xterm": "^5.5.0",
+    "express": "^5.1.0",
+    "three": "^0.181.2",
+    "undici": "^7.10.0",
+    "ws": "^8.18.0"
+  },
+  "engines": {
+    "node": ">=20.18.1"
+  },
+  "license": "MIT",
+  "keywords": [
+    "pnetlab",
+    "network",
+    "lab",
+    "three.js",
+    "3d",
+    "console"
+  ]
+}

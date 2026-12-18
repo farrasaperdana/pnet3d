@@ -1,0 +1,31 @@
+# /etc/systemd/system/pnet3d.service
+[Unit]
+Description=PNET 3D bridge (scene rak 3D untuk PNETLab)
+After=network.target apache2.service
+
+[Service]
+Type=simple
+User=pnet3d
+Group=pnet3d
+WorkingDirectory=/opt/pnet3d
+EnvironmentFile=/etc/pnet3d/pnet3d.env
+ExecStart=/usr/local/bin/node /opt/pnet3d/server.js
+Restart=on-failure
+RestartSec=3
+
+# Batasi dampak ke server PNETLab
+MemoryMax=256M
+CPUQuota=50%
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/pnet3d
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+LockPersonality=yes
+
+[Install]
+WantedBy=multi-user.target
