@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { t, trMsg, applyHtml, getLang, setLang, onLang } from './i18n.js';
+import { createPackets } from './packets.js';
 applyHtml();
 
 const U = 0.04445;
@@ -599,6 +600,7 @@ function addCable(pa, pb, net, endpoints) {
   mesh.castShadow = true;
   cableGroup.add(mesh);
   addPick(mesh, { kind: 'cable', net, endpoints, color });
+  mesh.userData.pkt = { curve, a: pa.nodeId, b: pb.kind === 'patch' ? null : pb.nodeId, net: net?.id };   // jalur animasi paket ping
   const grow = net && growNets.has(net.id);
   const before = labelGroup.children.length;
   addCableLabels(curve, pa, pb, net, color);
@@ -627,6 +629,7 @@ const DEFAULT_RACKS = [{ title: 'RACK A · NETWORK' }, { title: 'RACK B · SERVE
 const rackLetter = i => String.fromCharCode(65 + i);
 const slotKey = (r, u) => `${r}:${u}`;
 const layoutKey = () => DEMO ? 'demo' : String(LAB?.lab?.id || 'default').replace(/[^A-Za-z0-9_-]/g, '_');
+const packets = createPackets({ THREE, scene, camera, cableGroup, getLab: () => LAB, getKey: layoutKey, toast, t });
 
 // perangkat 'host' (server/PC) vs 'net' (router/switch) -> menentukan rak default & tampilan
 const isHost = n => n.type === 'vpcs' || /linux|win|server|vpcs|docker|ubuntu|centos/i.test(n.template || '');
@@ -1279,7 +1282,7 @@ function setEditMode(on) {
   $('#editBtns').style.display = on ? 'flex' : 'none';
   renderHelp();
 }
-const HELP_NORMAL = '<b>Klik port kosong</b>, lalu pilih port tujuan di daftar kanan (atau klik di dekat port tujuan) untuk colok kabel · <b>Klik kabel</b> untuk cabut · <b>Klik tombol power</b> untuk start/stop · <b>Klik port CON</b> (biru) / layar laptop untuk console · <b>Klik dua kali</b> perangkat untuk fokus · <b>Esc</b> batal / kembali · drag = putar, scroll = zoom';
+const HELP_NORMAL = '<b>Klik port kosong</b>, lalu pilih port tujuan di daftar kanan (atau klik di dekat port tujuan) untuk colok kabel · <b>Klik kabel</b> untuk cabut · <b>Klik tombol power</b> untuk start/stop · <b>Klik port CON</b> (biru) / layar laptop untuk console · <b>Klik dua kali</b> perangkat untuk fokus · <b>ping</b> di console = paket berjalan di kabel · <b>Esc</b> batal / kembali · drag = putar, scroll = zoom';
 const HELP_EDIT = '<b>Mode edit rak:</b> drag perangkat ke slot lain atau ke rak lain · hijau = slot kosong, merah = terisi · layout tersimpan otomatis di bridge (tidak mengubah PNETLab)';
 const HELP_DESIGN = '<b>Mode desain:</b> pilih template di panel kanan, lalu klik slot kosong di rak untuk memasang · klik perangkat untuk memilih/menghapus · setelah itu colok kabel di mode biasa · Esc batal';
 function renderHelp() { $('#helpText').innerHTML = t(designMode ? HELP_DESIGN : editMode ? HELP_EDIT : HELP_NORMAL); }
@@ -1781,13 +1784,43 @@ function focusConsole(c) {
 function fakeConsoleSocket(c) {
   let line = '';
   const ws = { readyState: 1, close() { this.readyState = 3; this.onclose?.(); } };
+  const ios = c.node.type === 'iol', prompt = ios ? `\r\n${c.node.name}#` : '\r\nVPCS> ';
+  const ipOf = n => n.demoIp ?? (n.demoIp = `10.0.0.${n.id}`);
+  const say = (s, ms = 0) => setTimeout(() => ws.readyState === 1 && ws.onmessage?.({ data: s }), ms);
+  // demo: ping berhasil kalau tujuan & semua perangkat di jalur menyala
+  const reach = dst => {
+    const seen = new Set([c.node.id]), q = [c.node];
+    while (q.length) {
+      const x = q.shift(); if (x === dst) return true;
+      for (const i of x.interfaces) if (i.network_id > 0)
+        for (const y of LAB.nodes) if (!seen.has(y.id) && y.running && y.interfaces.some(j => j.network_id === i.network_id)) { seen.add(y.id); q.push(y); }
+    }
+    return false;
+  };
+  const run = cmd => {
+    let m;
+    if (cmd === 'show ip' && !ios) return say(`\r\nNAME        : ${c.node.name}[demo]\r\nIP/MASK     : ${ipOf(c.node)}/24\r\nGATEWAY     : 0.0.0.0\r\n` + prompt);
+    if (cmd === 'show ip int brief' || cmd === 'sh ip int br')
+      return say(`\r\nInterface              IP-Address      OK? Method Status                Protocol\r\nEthernet0/0            ${ipOf(c.node)}     YES manual up                    up\r\n` + prompt);
+    if ((m = cmd.match(/^ip\s+(\d+\.\d+\.\d+\.\d+)/)) && !ios) { c.node.demoIp = m[1]; return say(`\r\nPC : ${m[1]} 255.255.255.0\r\n` + prompt); }
+    if ((m = cmd.match(/^ping\s+(\S+)/))) {
+      const dst = LAB.nodes.find(n => ipOf(n) === m[1] || n.name.toLowerCase() === m[1].toLowerCase());
+      const ip = dst ? ipOf(dst) : m[1], ok = !!dst && dst !== c.node && reach(dst);
+      if (ios) {
+        say(`\r\nType escape sequence to abort.\r\nSending 5, 100-byte ICMP Echos to ${ip}, timeout is 2 seconds:\r\n`);
+        for (let k = 0; k < 5; k++) say(ok ? '!' : '.', 300 + k * 350);
+        return say(`\r\nSuccess rate is ${ok ? 100 : 0} percent (${ok ? 5 : 0}/5)` + prompt, 2200);
+      }
+      say('\r\n');
+      for (let k = 1; k <= 5; k++) say(ok ? `84 bytes from ${ip} icmp_seq=${k} ttl=64 time=${(0.4 + Math.random()).toFixed(3)} ms\r\n` : dst ? `${ip} icmp_seq=${k} timeout\r\n` : `host (${ip}) not reachable\r\n`, k * 650);
+      return say(prompt, 5 * 650 + 100);
+    }
+    say((cmd ? `\r\n(demo) ${cmd}\r\n` : '\r\n') + prompt.replace(/^\r\n/, ''));
+  };
   ws.send = buf => {
     for (const ch of new TextDecoder().decode(buf)) {
-      if (ch === '\r') {
-        const cmd = line.trim(); line = '';
-        const out = cmd === 'show ip' ? `\r\nNAME        : ${c.node.name}[demo]\r\nIP/MASK     : 0.0.0.0/0\r\n` : cmd ? `\r\n(demo) ${cmd}\r\n` : '\r\n';
-        ws.onmessage?.({ data: out + '\r\nVPCS> ' });
-      } else if (ch === '\x7f') { if (line) { line = line.slice(0, -1); ws.onmessage?.({ data: '\b \b' }); } }
+      if (ch === '\r') { const cmd = line.trim(); line = ''; run(cmd); }
+      else if (ch === '\x7f') { if (line) { line = line.slice(0, -1); ws.onmessage?.({ data: '\b \b' }); } }
       else { line += ch; ws.onmessage?.({ data: ch }); }
     }
   };
@@ -1799,7 +1832,7 @@ function connectConsole(c) {
   if (DEMO) {
     const ws = c.ws = fakeConsoleSocket(c);
     c.win.dataset.state = 'connecting';
-    ws.onmessage = e => c.term.write(e.data);
+    ws.onmessage = e => { c.term.write(e.data); packets.watch(c.node, e.data); };
     ws.onopen = () => { c.win.dataset.state = 'open'; setTimeout(() => ws.send(new TextEncoder().encode('\r')), 200); };
     ws.onclose = () => { if (c.ws === ws) c.win.dataset.state = 'closed'; };
     return;
@@ -1809,7 +1842,11 @@ function connectConsole(c) {
   const ws = c.ws = new WebSocket(url);
   ws.binaryType = 'arraybuffer';
   c.win.dataset.state = 'connecting';
-  ws.onmessage = e => c.term.write(typeof e.data === 'string' ? e.data : new Uint8Array(e.data));
+  const dec = new TextDecoder();
+  ws.onmessage = e => {
+    c.term.write(typeof e.data === 'string' ? e.data : new Uint8Array(e.data));
+    packets.watch(c.node, typeof e.data === 'string' ? e.data : dec.decode(e.data, { stream: true }));
+  };
   ws.onopen = () => { c.win.dataset.state = 'open'; setTimeout(() => ws.readyState === 1 && ws.send(new TextEncoder().encode('\r')), 400); };
   ws.onclose = () => { if (c.ws === ws) c.win.dataset.state = 'closed'; };
 }
@@ -1903,6 +1940,7 @@ addEventListener('resize', resize); resize();
 renderer.setAnimationLoop(now => {
   runTweens(now);
   blinkLeds(now);
+  packets.update(now);
   controls.update();
   renderer.render(scene, camera);
 });
@@ -1924,6 +1962,7 @@ onLang(l => {
   for (const b of document.querySelectorAll('.conwin .bar button[data-a]')) b.title = t({ re: 'Sambung ulang', min: 'Kecilkan', x: 'Tutup' }[b.dataset.a]);
   cancelDrag();
   setLabelMode(labelMode); setCableMode(cableMode);           // teks tombol + gambar ulang kabel
+  setPacketBtn();
   if (LAB) {
     if (DEMO) { LAB.lab.name = t('DEMO (tanpa PNETLab)'); $('#labName').textContent = LAB.lab.name; }
     if (LAB.nodes.length || LAB.lab.file) { $('#labMeta').textContent = labMetaText(); }
@@ -2001,9 +2040,12 @@ $('#btnLabels').onclick = () => setLabelMode({ ends: 'mid', mid: 'off', off: 'en
 setLabelMode(labelMode);
 $('#btnCables').onclick = () => setCableMode(cableMode === 'tidy' ? 'free' : 'tidy');
 setCableMode(cableMode);
+function setPacketBtn() { $('#btnPackets').textContent = t('Paket: {m}', { m: t(packets.enabled ? 'nyala' : 'mati') }); }
+$('#btnPackets').onclick = () => { packets.setEnabled(!packets.enabled); setPacketBtn(); };
+setPacketBtn();
 $('#btnAddRack').onclick = addRack;
 $('#btnDelRack').onclick = removeLastRack;
 $('#btnResetLayout').onclick = resetLayout;
 renderHelp();
-window.__rack = { scene, camera, controls, get lab() { return LAB; }, get racks() { return racks; }, get layout() { return layout; }, portIndex, deviceIndex, occupancy, uY, FRONT_Z }; // debug
+window.__rack = { scene, camera, controls, get lab() { return LAB; }, get racks() { return racks; }, get layout() { return layout; }, portIndex, deviceIndex, occupancy, uY, FRONT_Z, packets }; // debug
 loadLab();

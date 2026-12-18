@@ -66,6 +66,11 @@ panel **Mode desain** muncul untuk memilih atau membuat lab. Butuh Node >= 20.18
   fokus ke perangkat itu**. Kabel baru "tumbuh" dari port asal, kabel yang dicabut menyusut, perangkat meluncur ke slot
   baru saat digeser, LED berkedip kuning selama start/stop, layar laptop memudar saat boot, jendela console & toast
   beranimasi. Bayangan hanya dihitung ulang saat scene berubah supaya tetap ringan.
+- **Animasi paket ping** (tombol **Paket: nyala/mati**): saat `ping` dijalankan di console, bola cahaya berjalan di kabel 3D
+  mengikuti jalur terpendek ke tujuan. Biru = echo request, hijau = reply kembali, merah + kabel berkedip = gagal
+  (timeout / unreachable). Output VPCS, IOS (`!!!!!`) dan Linux dikenali. Tujuan dikenali dari IP yang pernah terlihat di
+  console (`show ip`, `ip 10.0.0.1/24`, `ip address …`, `show ip int brief`) atau dari nama node; peta IP disimpan di browser
+  per lab. Bila tujuan belum dikenal, paket hanya berjalan sampai perangkat tetangga dan muncul petunjuk. Logika di `public/packets.js`.
 - **Nama rak**: klik papan nama di atas rak (mode biasa atau Mode edit rak), isi nama baru; kosongkan untuk nama bawaan.
   Disimpan di layout per lab (tampilan 3D saja, tidak mengubah PNETLab).
 

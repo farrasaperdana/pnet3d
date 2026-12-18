@@ -24,6 +24,9 @@ const EN = {
   'ujung': 'ends', 'tengah': 'middle', 'mati': 'off',
   'Kabel: {m}': 'Cables: {m}',
   'rapi': 'tidy', 'bebas': 'loose',
+  'Paket: {m}': 'Packets: {m}', 'nyala': 'on',
+  'Animasi paket saat ping di console': 'Animate packets when you ping in a console',
+  'Tujuan {ip} belum dikenal. Ketik "show ip" di console perangkat tujuan agar paket digambar sampai tujuan.': 'Destination {ip} is not known yet. Type "show ip" in the destination device\'s console so the packet can be drawn all the way.',
   'Muat ulang topologi dari PNETLab': 'Reload topology from PNETLab',
   'Bantuan': 'Help',
   'Panel uji': 'Test panel',
@@ -39,8 +42,8 @@ const EN = {
   'layout tersimpan {t}': 'layout saved {t}',
   // --- bantuan
   'Tutup bantuan': 'Close help',
-  '<b>Klik port kosong</b>, lalu pilih port tujuan di daftar kanan (atau klik di dekat port tujuan) untuk colok kabel · <b>Klik kabel</b> untuk cabut · <b>Klik tombol power</b> untuk start/stop · <b>Klik port CON</b> (biru) / layar laptop untuk console · <b>Klik dua kali</b> perangkat untuk fokus · <b>Esc</b> batal / kembali · drag = putar, scroll = zoom':
-    '<b>Click an empty port</b>, then pick the target port in the list on the right (or click near the target port) to plug a cable · <b>Click a cable</b> to unplug · <b>Click the power button</b> to start/stop · <b>Click the CON port</b> (blue) / laptop screen for the console · <b>Double-click</b> a device to focus · <b>Esc</b> cancel / back · drag = rotate, scroll = zoom',
+  '<b>Klik port kosong</b>, lalu pilih port tujuan di daftar kanan (atau klik di dekat port tujuan) untuk colok kabel · <b>Klik kabel</b> untuk cabut · <b>Klik tombol power</b> untuk start/stop · <b>Klik port CON</b> (biru) / layar laptop untuk console · <b>Klik dua kali</b> perangkat untuk fokus · <b>ping</b> di console = paket berjalan di kabel · <b>Esc</b> batal / kembali · drag = putar, scroll = zoom':
+    '<b>Click an empty port</b>, then pick the target port in the list on the right (or click near the target port) to plug a cable · <b>Click a cable</b> to unplug · <b>Click the power button</b> to start/stop · <b>Click the CON port</b> (blue) / laptop screen for the console · <b>Double-click</b> a device to focus · <b>ping</b> in a console = packets travel along the cables · <b>Esc</b> cancel / back · drag = rotate, scroll = zoom',
   '<b>Mode edit rak:</b> drag perangkat ke slot lain atau ke rak lain · hijau = slot kosong, merah = terisi · layout tersimpan otomatis di bridge (tidak mengubah PNETLab)':
     '<b>Rack edit mode:</b> drag a device to another slot or rack · green = free slot, red = taken · the layout is saved automatically on the bridge (PNETLab is not changed)',
   '<b>Mode desain:</b> pilih template di panel kanan, lalu klik slot kosong di rak untuk memasang · klik perangkat untuk memilih/menghapus · setelah itu colok kabel di mode biasa · Esc batal':
