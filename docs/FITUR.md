@@ -77,7 +77,7 @@ panel **Mode desain** muncul untuk memilih atau membuat lab. Butuh Node >= 20.18
   atas/bawah per grup 6 + 4 slot SFP; **router** (image `L3`, atau nama seperti `R1`/`rtr`/`edge`) = kisi kipas, port GE,
   slot modul NIM, USB. Interface PNETLab menempati port pertama; sisanya port kosong. Kabel tebal dengan konektor RJ45
   (kepala bening + boot berwarna), rak berpanel kaca, LED port berkedip saat link up (cepat saat ada paket ping) dengan
-  cahaya pendar, patch panel 24 port dekoratif di bawah perangkat jaringan, meja gelap dengan lubang kabel (grommet).
+  cahaya pendar, meja gelap dengan lubang kabel (grommet). Rak hanya berisi perangkat dari lab.
 - **⌁ Trace**: klik tombol lalu klik kabel atau port (cukup di dekat kabel) → seluruh jalur network itu menyala berdenyut,
   kabel lain meredup, dan label jalur tampil di atas (mis. `USER-PC2 · demo-access-user e0/2 ⇄ demo-pc-2 eth0`). Esc keluar.
 
