@@ -31,7 +31,7 @@ function toast(msg, kind = '', action = null) {
 const DEMO = new URLSearchParams(location.search).has('demo');
 const demo = DEMO ? makeDemoLab() : null;
 function makeDemoLab() {
-  const iol = (id, name, n) => ({ id, name, type: 'iol', status: 0, running: false, port: 30319 + id,
+  const iol = (id, name, n) => ({ id, name, type: 'iol', image: /core/.test(name) ? 'i86bi_LinuxL3-AdvEnterpriseK9-M2_157_3.bin' : 'i86bi_LinuxL2-AdvEnterpriseK9-M_152.bin', status: 0, running: false, port: 30319 + id,
     interfaces: Array.from({ length: n }, (_, i) => ({ id: (i % 4) * 16 + Math.floor(i / 4), name: `e${Math.floor(i / 4)}/${i % 4}`, network_id: 0 })) });
   const pc = (id, name) => ({ id, name, type: 'vpcs', status: 0, running: false, port: 30319 + id, interfaces: [{ id: 0, name: 'eth0', network_id: 0 }] });
   const nodes = [iol(1, 'demo-core-a', 4), iol(2, 'demo-core-b', 4), iol(3, 'demo-dist-a', 4), iol(4, 'demo-dist-b', 4),
@@ -141,6 +141,8 @@ const scene = new THREE.Scene();
 // tampilan: 'room' (ruangan) atau 'iso' (isometrik); ?iso di URL memaksa isometrik
 let ISO = new URLSearchParams(location.search).has('iso') || localStorage.getItem('pnet3d.view') === 'iso';
 const ROOM_FOG = new THREE.Fog(0xc7cfd8, 7, 16);
+// gaya realistis (satu-satunya gaya): muka router/switch seperti aslinya, kabel tebal + RJ45, rak kaca, LED berkedip
+const PRO = true;
 scene.background = new THREE.Color(ISO ? 0xf5f7fa : 0xc7cfd8);
 scene.fog = ISO ? null : ROOM_FOG;
 // pantulan ruangan: tanpa ini material logam tampak hitam
@@ -200,7 +202,7 @@ function focusDevice(dev) {
 }
 resetCamera();
 
-scene.add(new THREE.HemisphereLight(0xffffff, 0x8a929c, 1.0));
+const hemi = new THREE.HemisphereLight(0xffffff, 0x8a929c, 1.0); scene.add(hemi);
 const key = new THREE.DirectionalLight(0xffffff, 2.2);
 key.position.set(1.5, 3, 2.5); key.castShadow = true;
 key.shadow.mapSize.set(2048, 2048);
@@ -239,6 +241,11 @@ const M = {
   ledOn: new THREE.MeshStandardMaterial({ color: 0x3fff6a, emissive: 0x2bff55, emissiveIntensity: 2.2 }),
   ledAmber: new THREE.MeshStandardMaterial({ color: 0xffb347, emissive: 0xff9a1f, emissiveIntensity: 1.8 }),
   btn: new THREE.MeshStandardMaterial({ color: 0x0f1216, roughness: 0.4, metalness: 0.6 }),
+  proBody: new THREE.MeshStandardMaterial({ color: 0x1c2026, roughness: 0.45, metalness: 0.7 }),
+  proPost: new THREE.MeshStandardMaterial({ color: 0x111418, roughness: 0.5, metalness: 0.6 }),
+  ledBlink: new THREE.MeshStandardMaterial({ color: 0x1d5a2c, emissive: 0x0b3316, emissiveIntensity: 0.6 }),
+  proBlank: new THREE.MeshStandardMaterial({ color: 0x15181c, roughness: 0.75, metalness: 0.3 }),
+  proGlass: new THREE.MeshStandardMaterial({ color: 0x9cc8e6, transparent: true, opacity: 0.14, roughness: 0.05, metalness: 0.2, depthWrite: false, side: THREE.DoubleSide }),
 };
 const box = (w, h, d, m) => { const x = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); x.castShadow = x.receiveShadow = true; return x; };
 
@@ -270,10 +277,10 @@ function netColor(name = '') {
 function buildRack(title) {
   const g = new THREE.Group();
   const post = 0.04, x = RACK_W / 2 - post / 2, z = RACK_D / 2 - post / 2;
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const p = box(post, RACK_H, post, M.rack); p.position.set(sx * x, RACK_H / 2, sz * z); g.add(p); }
-  for (const y of [0.03, RACK_H - 0.03]) { const t = box(RACK_W, 0.06, RACK_D, M.rack); t.position.y = y; g.add(t); }
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const p = box(post, RACK_H, post, PRO ? M.proPost : M.rack); p.position.set(sx * x, RACK_H / 2, sz * z); g.add(p); }
+  for (const y of [0.03, RACK_H - 0.03]) { const t = box(RACK_W, 0.06, RACK_D, PRO ? M.proPost : M.rack); t.position.y = y; g.add(t); }
   for (const sx of [-1, 1]) {
-    const s = box(0.008, RACK_H - 0.12, RACK_D - 0.08, M.rackSide); s.position.set(sx * (RACK_W / 2 - 0.004), RACK_H / 2, 0); g.add(s);
+    const s = box(0.008, RACK_H - 0.12, RACK_D - 0.08, PRO ? M.proGlass : M.rackSide); if (PRO) s.castShadow = false; s.position.set(sx * (RACK_W / 2 - 0.004), RACK_H / 2, 0); g.add(s);
     // rel depan dengan lubang
     const c = document.createElement('canvas'); c.width = 32; c.height = 64;
     const cg = c.getContext('2d'); cg.fillStyle = '#9aa2aa'; cg.fillRect(0, 0, 32, 64); cg.fillStyle = '#111';
@@ -296,6 +303,15 @@ const deviceIndex = new Map();    // nodeId -> device object
 
 function addPick(mesh, data) { mesh.userData = data; pickables.push(mesh); return mesh; }
 
+// cahaya pendar LED (sprite additive) — terasa di ruang gelap gaya realistis
+const HALO_MAT = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.25, 'rgba(255,255,255,0.45)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+  const t = new THREE.CanvasTexture(c);
+  return new THREE.SpriteMaterial({ map: t, color: 0x3fff6a, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.85 });
+})();
 function buildPort(parent, x, y, data, color = null) {
   const g = new THREE.Group(); g.position.set(x, y, 0);
   const rim = box(0.0145, 0.0125, 0.004, M.socketRim); rim.position.z = 0.002; g.add(rim);
@@ -305,9 +321,120 @@ function buildPort(parent, x, y, data, color = null) {
   const hit = new THREE.Mesh(new THREE.BoxGeometry(0.017, 0.016, 0.01), new THREE.MeshBasicMaterial({ visible: false }));
   hit.position.z = 0.004; g.add(hit);
   parent.add(g);
-  const port = { ...data, group: g, led, rim, hit, plug: null, color };
+  let halo = null;
+  if (PRO) { halo = new THREE.Sprite(HALO_MAT); halo.scale.setScalar(0.011); halo.position.set(-0.004, 0.0078, 0.0055); halo.visible = false; g.add(halo); }
+  const port = { ...data, group: g, led, rim, hit, plug: null, color, halo, blinkAt: 0, blinkOn: true, up: false };
   addPick(hit, { kind: 'port', port });
   return port;
+}
+
+// --- gaya realistis: muka switch 1U seperti aslinya (port RJ45 berpasangan atas/bawah, grup 6, SFP di kanan)
+// Port yang dipetakan ke interface PNETLab = port 3D yang bisa diklik; sisanya hanya gambar (port kosong).
+function proLayout(n) {
+  const cols = Math.max(12, Math.ceil(Math.ceil(n / 2) / 6) * 6), groups = cols / 6;
+  const span = 0.163, gap = 0.005;
+  const pitch = Math.min(0.0142, (span - (groups - 1) * gap) / (cols - 1));
+  const x0 = -0.012;
+  const pos = i => { const c = Math.floor(i / 2), r = i % 2; return [x0 + c * pitch + Math.floor(c / 6) * gap, r === 0 ? 0.0078 : -0.0078]; };
+  return { cols, slots: cols * 2, pitch, pos, end: pos(cols * 2 - 1)[0] };
+}
+const proTexCache = new Map();
+function proRouterLayout(n) {
+  const rows = n > 6 ? 2 : 1, cols = Math.ceil(n / rows), pitch = Math.min(0.021, 0.15 / Math.max(1, cols - 1));
+  const x0 = -0.008;
+  const pos = i => rows === 1 ? [x0 + i * pitch, 0] : [x0 + Math.floor(i / 2) * pitch, i % 2 === 0 ? 0.0078 : -0.0078];
+  return { pitch, pos, end: x0 + (cols - 1) * pitch, slots: n };
+}
+function proFaceMaterial(node, h) {
+  if (isRouter(node)) return proRouterFace(node, h);
+  const ifs = node.interfaces.length, key = `sw:${ifs}:${node.interfaces.map(i => i.name).join(',')}`;
+  if (proTexCache.has(key)) return proTexCache.get(key);
+  const PX = 5000, W = Math.round(BODY_W * PX), H = Math.round(h * PX);
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  const X = x => (x + BODY_W / 2) * PX, Y = y => (h / 2 - y) * PX;
+  const grd = g.createLinearGradient(0, 0, 0, H); grd.addColorStop(0, '#2a2f36'); grd.addColorStop(0.5, '#1f2329'); grd.addColorStop(1, '#181b20');
+  g.fillStyle = grd; g.fillRect(0, 0, W, H);
+  for (let i = 0; i < 900; i++) { g.fillStyle = `rgba(255,255,255,${Math.random() * 0.025})`; g.fillRect(Math.random() * W, Math.random() * H, 30 + Math.random() * 80, 1); }
+  g.fillStyle = 'rgba(255,255,255,0.08)'; g.fillRect(0, 0, W, 2); g.fillStyle = 'rgba(0,0,0,0.5)'; g.fillRect(0, H - 3, W, 3);
+  const L = proLayout(ifs), sw = 0.0122 * PX * (L.pitch / 0.0142), sh = 0.0104 * PX;
+  // panel port sedikit lebih gelap
+  g.fillStyle = '#121519'; g.fillRect(X(-0.012) - sw * 0.75, 6, X(L.end) - X(-0.012) + sw * 1.5, H - 12);
+  g.font = `${Math.round(0.0034 * PX)}px Consolas, monospace`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  const names = [...node.interfaces].map(i => i.name).sort((a, b) => { const k = s => { const m = /(\d+)\/(\d+)$/.exec(s); return m ? +m[1] * 1000 + +m[2] : 0; }; return k(a) - k(b); });
+  for (let i = 0; i < L.slots; i++) {
+    const [x, y] = L.pos(i), cx = X(x), cy = Y(y);
+    if (i >= ifs) {   // port kosong: bingkai logam + lubang + pin
+      g.fillStyle = '#7d858d'; g.fillRect(cx - sw / 2, cy - sh / 2, sw, sh);
+      g.fillStyle = '#050607'; g.fillRect(cx - sw / 2 + 4, cy - sh / 2 + 4, sw - 8, sh - 8);
+      g.fillStyle = '#9a7f2c'; for (let k = 0; k < 8; k++) g.fillRect(cx - sw * 0.32 + k * sw * 0.09, cy - sh / 2 + 6, 2, sh * 0.22);
+      g.fillStyle = '#050607'; g.fillRect(cx - sw * 0.18, cy + sh / 2 - 6, sw * 0.36, 8);
+    }
+    g.fillStyle = i < ifs ? '#b9c6d2' : '#5d6670';
+    g.fillText(i < ifs ? names[i] : String(i + 1), cx, i % 2 === 0 ? cy - sh / 2 - 0.0026 * PX : cy + sh / 2 + 0.0026 * PX);
+  }
+  // 4 slot SFP
+  for (let k = 0; k < 4; k++) {
+    const x = L.end + 0.0105 + Math.floor(k / 2) * 0.0158, y = k % 2 === 0 ? 0.0078 : -0.0078, cx = X(x), cy = Y(y);
+    g.fillStyle = '#a3abb3'; g.fillRect(cx - 0.0068 * PX, cy - 0.0045 * PX, 0.0136 * PX, 0.009 * PX);
+    g.fillStyle = '#0a0c0e'; g.fillRect(cx - 0.0058 * PX, cy - 0.0028 * PX, 0.0116 * PX, 0.0056 * PX);
+    g.fillStyle = '#5d6670'; g.fillText(`SFP${k + 1}`, cx, k % 2 === 0 ? cy - 0.0068 * PX : cy + 0.0068 * PX);
+  }
+  // garis pemisah area kiri + ventilasi kecil
+  g.fillStyle = 'rgba(255,255,255,0.06)'; g.fillRect(X(-0.046), 10, 2, H - 20);
+  for (let i = 0; i < 10; i++) { g.fillStyle = '#0d0f12'; g.fillRect(X(-0.185) + i * 16, Y(-0.014), 8, 0.003 * PX); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  const m = new THREE.MeshStandardMaterial({ map: t, roughness: 0.55, metalness: 0.35 });
+  proTexCache.set(key, m); return m;
+}
+const sortIf = names => names.sort((a, b) => { const k = s => { const m = /(\d+)\/(\d+)$/.exec(s); return m ? +m[1] * 1000 + +m[2] : 0; }; return k(a) - k(b); });
+function proRouterFace(node, h) {
+  const ifs = node.interfaces.length, key = `rt:${ifs}:${node.interfaces.map(i => i.name).join(',')}`;
+  if (proTexCache.has(key)) return proTexCache.get(key);
+  const PX = 5000, W = Math.round(BODY_W * PX), H = Math.round(h * PX);
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  const X = x => (x + BODY_W / 2) * PX, Y = y => (h / 2 - y) * PX;
+  const grd = g.createLinearGradient(0, 0, 0, H); grd.addColorStop(0, '#3a4048'); grd.addColorStop(0.5, '#2c3138'); grd.addColorStop(1, '#22262c');
+  g.fillStyle = grd; g.fillRect(0, 0, W, H);
+  g.fillStyle = 'rgba(255,255,255,0.1)'; g.fillRect(0, 0, W, 2); g.fillStyle = 'rgba(0,0,0,0.5)'; g.fillRect(0, H - 3, W, 3);
+  // kisi kipas kiri (lubang heksagonal kecil)
+  g.fillStyle = '#121418';
+  for (let r = 0; r < 5; r++) for (let k = 0; k < 9; k++) { g.beginPath(); g.arc(X(-0.212) + k * 15 + (r % 2) * 7, Y(0.016) + r * 30, 4.5, 0, 7); g.fill(); }
+  const L = proRouterLayout(ifs), sw = 0.0135 * PX, sh = 0.0112 * PX;
+  g.fillStyle = '#16191d'; g.fillRect(X(-0.008) - sw * 0.8, 8, X(L.end) - X(-0.008) + sw * 1.6, H - 16);
+  g.font = `${Math.round(0.0034 * PX)}px Consolas, monospace`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#c6d0da';
+  const names = sortIf(node.interfaces.map(i => i.name));
+  for (let i = 0; i < ifs; i++) { const [x, y] = L.pos(i), cy = Y(y); g.fillText(names[i], X(x), (ifs > 6 ? (i % 2 === 0 ? cy - sh / 2 - 0.0026 * PX : cy + sh / 2 + 0.0026 * PX) : cy + sh / 2 + 0.0034 * PX)); }
+  // slot modul (NIM) kosong + USB
+  let nx = Math.max(L.end + 0.026, 0.11);
+  for (let k = 0; k < 2 && nx + 0.042 < 0.212; k++, nx += 0.048) {
+    g.fillStyle = '#4b525b'; g.fillRect(X(nx), Y(0.016), 0.042 * PX, 0.032 * PX);
+    g.fillStyle = '#2a2f35'; g.fillRect(X(nx) + 6, Y(0.016) + 6, 0.042 * PX - 12, 0.032 * PX - 12);
+    g.fillStyle = '#8a929b'; for (const sx of [0.004, 0.038]) { g.beginPath(); g.arc(X(nx + sx), Y(0), 7, 0, 7); g.fill(); }
+    g.fillStyle = '#7d8790'; g.fillText(`NIM ${k}`, X(nx + 0.021), Y(-0.011));
+  }
+  g.fillStyle = '#0b0d10'; g.fillRect(X(-0.05), Y(-0.009), 0.007 * PX, 0.003 * PX);
+  g.fillStyle = '#7d8790'; g.fillText('USB', X(-0.0465), Y(-0.0135));
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  const m = new THREE.MeshStandardMaterial({ map: t, roughness: 0.5, metalness: 0.4 });
+  proTexCache.set(key, m); return m;
+}
+function proPorts(g, node, dev, ifs) {
+  if (isRouter(node)) {
+    const L = proRouterLayout(ifs.length);
+    ifs.forEach((itf, i) => { const [x, y] = L.pos(i);
+      const p = buildPort(g, x, y, { kind: 'dev', nodeId: node.id, ifId: itf.id, ifName: itf.name, networkId: itf.network_id, dev });
+      p.group.scale.set(0.95, 0.95, 1); dev.ports.push(p); portIndex.set(`${node.id}:${itf.id}`, p); });
+    return;
+  }
+  const L = proLayout(ifs.length), sc = 0.86 * L.pitch / 0.0142;
+  ifs.forEach((itf, i) => {
+    const [x, y] = L.pos(i);
+    const p = buildPort(g, x, y, { kind: 'dev', nodeId: node.id, ifId: itf.id, ifName: itf.name, networkId: itf.network_id, dev });
+    p.group.scale.set(sc, sc, 1);
+    dev.ports.push(p); portIndex.set(`${node.id}:${itf.id}`, p);
+  });
 }
 
 function buildDevice(node, rackGroup, u, role) {
@@ -316,8 +443,9 @@ function buildDevice(node, rackGroup, u, role) {
   rackGroup.add(g);
   const isNet = role === 'net';
   const h = U - 0.002;
-  const body = box(BODY_W, h, DEV_D, isNet ? M.router : M.server); body.position.z = -DEV_D / 2; g.add(body);
-  const face = box(BODY_W, h, 0.004, isNet ? M.routerFace : M.serverFace); face.position.z = 0.002; g.add(face);
+  const pro = PRO && isNet;
+  const body = box(BODY_W, h, DEV_D, pro ? M.proBody : isNet ? M.router : M.server); body.position.z = -DEV_D / 2; g.add(body);
+  const face = box(BODY_W, h, 0.004, pro ? proFaceMaterial(node, h) : isNet ? M.routerFace : M.serverFace); face.position.z = 0.002; g.add(face);
   for (const sx of [-1, 1]) { const e = box((EAR_W - BODY_W) / 2, h, 0.003, M.ear); e.position.set(sx * (BODY_W / 2 + (EAR_W - BODY_W) / 4), 0, 0.0015); g.add(e); }
   if (!isNet) { // server: grill ventilasi
     for (let i = 0; i < 14; i++) { const v = box(0.0025, h * 0.6, 0.001, M.btn); v.position.set(-0.03 + i * 0.006, 0, 0.0045); g.add(v); }
@@ -350,6 +478,7 @@ function buildDevice(node, rackGroup, u, role) {
   // urutkan e0/0, e0/1 … e1/0 (id IOL = port*16 + grup, jadi urut id akan mencampur grup)
   const ifKey = i => { const m = /(\d+)\/(\d+)$/.exec(i.name || ''); return m ? +m[1] * 1000 + +m[2] : i.id; };
   const ifs = [...node.interfaces].sort((a, b) => ifKey(a) - ifKey(b));
+  if (pro) { proPorts(g, node, dev, ifs); deviceIndex.set(node.id, dev); return dev; }
   const rows = ifs.length > 4 ? 2 : 1, perRow = Math.ceil(ifs.length / rows);
   const pitch = Math.min(0.0185, 0.225 / Math.max(1, perRow - 1)), x0 = 0.205 - (perRow - 1) * pitch;
   const pScale = pitch / 0.0185;
@@ -407,7 +536,16 @@ function cableCurve(a, b, da = new THREE.Vector3(0, 0, 1), db = new THREE.Vector
     off(b, db, out, -0.005), off(b, db, 0.02), b,
   ], false, 'centripetal');
 }
+const M_PLUG_HEAD = new THREE.MeshStandardMaterial({ color: 0xe8eef2, roughness: 0.15, metalness: 0, transparent: true, opacity: 0.55 });
 function makePlug(port, color) {
+  if (PRO) {   // RJ45: kepala bening + boot berwarna mengikuti kabel
+    const grp = new THREE.Group();
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.0112, 0.0088, 0.012), M_PLUG_HEAD); head.position.z = 0.004;
+    const boot = new THREE.Mesh(new THREE.CylinderGeometry(0.0034, 0.0056, 0.016, 12), new THREE.MeshStandardMaterial({ color, roughness: 0.6 }));
+    boot.rotation.x = Math.PI / 2; boot.position.z = 0.017;
+    grp.add(head, boot); grp.position.z = 0.002; grp.traverse(o => { o.castShadow = true; });
+    port.group.add(grp); port.plug = grp; return;
+  }
   const m = new THREE.MeshStandardMaterial({ color, roughness: 0.5, transparent: true, opacity: 0.92 });
   const p = new THREE.Mesh(new THREE.BoxGeometry(0.0115, 0.0092, 0.022), m);
   p.position.z = 0.012; p.castShadow = true;
@@ -493,7 +631,7 @@ function clearCables() {
   for (const s of [...labelGroup.children]) { s.material.dispose(); labelGroup.remove(s); }
   for (const c of [...cableGroup.children]) { c.geometry.dispose(); c.material.dispose(); cableGroup.remove(c); }
   for (let i = pickables.length - 1; i >= 0; i--) if (pickables[i].userData.kind === 'cable') pickables.splice(i, 1);
-  for (const p of portIndex.values()) if (p.plug) { p.group.remove(p.plug); p.plug.geometry.dispose(); p.plug = null; }
+  for (const p of portIndex.values()) if (p.plug) { p.group.remove(p.plug); p.plug.traverse(o => o.geometry?.dispose()); p.plug = null; }
   for (const p of patchIndex.values()) if (p.plug) { p.group.remove(p.plug); p.plug = null; }
 }
 // --- mode kabel rapi: port -> maju sedikit -> horizontal ke cable manager vertikal (kanan rak)
@@ -543,9 +681,9 @@ function floorRoute(pa, pb, A, B, ra, rb, lane, z, chX) {
   const fy = 0.012 + (lane % 3) * 0.006, fz = z + (lane % 5) * 0.008;
   const laptopLeg = (p, P) => {          // dari port laptop sampai titik lantai di belakang meja
     const o = P.clone().add(portDir(p).multiplyScalar(0.04));
-    const bz = deskZ(p.dev.desk) - DESK_D / 2 + 0.11 + (lane % 4) * 0.01;
-    const x = o.x - (lane % 4) * 0.008;
-    return [P, o, new V(x, DESK_H + 0.004, o.z), new V(x, DESK_H + 0.004, bz - 0.06), new V(x, DESK_H - 0.12, bz - 0.06), new V(x, fy, bz - 0.06)];
+    const gz = deskZ(p.dev.desk) + GROM_Z + ((lane % 3) - 1) * 0.007;     // turun lewat grommet di meja
+    const x = deskX(p.dev.desk) + slotX(p.dev.s) + GROM_DX + ((lane % 4) - 1.5) * 0.006;
+    return [P, o, new V(o.x, DESK_H + 0.006, o.z), new V(x, DESK_H + 0.006, gz + 0.03), new V(x, DESK_H + 0.004, gz), new V(x, DESK_H - 0.12, gz), new V(x, fy, gz)];
   };
   const toTrunk = (legEnd) => [new V(legEnd.x, fy, fz)];
   let first, last;
@@ -595,8 +733,8 @@ function addCable(pa, pb, net, endpoints) {
   const tidy = cableMode === 'tidy';
   const curve = tidy ? tidyRoute(pa, pb, laneCounter++) : cableCurve(portWorld(pa), portWorld(pb), portDir(pa), portDir(pb));
   const segs = Math.round(Math.min(220, Math.max(48, curve.getLength() * (tidy ? 90 : 60))));
-  const mesh = new THREE.Mesh(new THREE.TubeGeometry(curve, segs, 0.0028, 8, false),
-    new THREE.MeshStandardMaterial({ color, roughness: 0.6, metalness: 0, envMapIntensity: 0.3 }));
+  const mesh = new THREE.Mesh(new THREE.TubeGeometry(curve, segs, PRO ? 0.0036 : 0.0028, PRO ? 10 : 8, false),
+    new THREE.MeshStandardMaterial({ color, roughness: PRO ? 0.72 : 0.6, metalness: 0, envMapIntensity: 0.3 }));
   mesh.castShadow = true;
   cableGroup.add(mesh);
   addPick(mesh, { kind: 'cable', net, endpoints, color });
@@ -632,6 +770,9 @@ const layoutKey = () => DEMO ? 'demo' : String(LAB?.lab?.id || 'default').replac
 const packets = createPackets({ THREE, scene, camera, cableGroup, getLab: () => LAB, getKey: layoutKey, toast, t });
 
 // perangkat 'host' (server/PC) vs 'net' (router/switch) -> menentukan rak default & tampilan
+// router vs switch: image IOL 'L2' = switch, 'L3' = router; tanpa image -> tebak dari nama
+const isRouter = n => { const im = n.image || ''; if (/l2/i.test(im)) return false; if (/l3|router|csr|vios(?!l2)|xr/i.test(im)) return true;
+  return /(^|[-_ ])(r\d+|rtr|router|isp|edge|wan|gw)([-_ ]|\d|$)/i.test(n.name || ''); };
 const isHost = n => n.type === 'vpcs' || /linux|win|server|vpcs|docker|ubuntu|centos/i.test(n.template || '');
 function rackX(i, n = racks.length) { return (i - (n - 1) / 2) * RACK_PITCH; }
 
@@ -711,10 +852,76 @@ function buildWorldInner(lab) {
   const x0 = rackX(0) - 0.45, x1 = deskX() + DESK_W / 2 + 0.2, cx = (x0 + x1) / 2, rows = desks.length - 1;
   HOME.target.set(cx, 0.85, 0.1 + rows * 0.6);
   HOME.pos.set(cx + 0.1, 1.85 + rows * 0.35, 1.2 + (x1 - x0) * 0.75 + rows * DESK_ROW);
+  if (PRO) buildRackFill();
   if (ISO) buildIso(); else clearIso();
   drawCables();
   updateStatus(lab.nodes);
   shadowsDirty();
+}
+
+// --- gaya realistis: satu patch panel 24 port dekoratif di bawah perangkat jaringan.
+//     Semua hanya tampilan: tidak masuk occupancy, tidak bisa diklik, dibangun ulang tiap buildWorld.
+let fillTex = null;
+function fillTextures() {
+  const mk = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
+  const blank = mk(1024, 96, (g, w, h) => {
+    g.fillStyle = '#1a1d22'; g.fillRect(0, 0, w, h);
+    g.fillStyle = 'rgba(255,255,255,0.05)'; g.fillRect(40, 0, w - 80, 2);
+    g.fillStyle = '#0f1114'; for (const y of [30, 62]) g.fillRect(70, y, w - 140, 3);
+    g.fillStyle = '#41474f'; for (const x of [20, w - 20]) { g.beginPath(); g.arc(x, h / 2, 7, 0, 7); g.fill(); }
+    g.fillStyle = 'rgba(0,0,0,0.6)'; g.fillRect(0, h - 2, w, 2);
+  });
+  blank.wrapT = THREE.RepeatWrapping;
+  const patch = mk(2048, 192, (g, w, h) => {
+    g.fillStyle = '#202328'; g.fillRect(0, 0, w, h);
+    g.fillStyle = 'rgba(255,255,255,0.07)'; g.fillRect(0, 0, w, 3);
+    g.font = '20px Consolas, monospace'; g.textAlign = 'center'; g.fillStyle = '#e9edf1';
+    for (let i = 0; i < 24; i++) {
+      const x = 360 + i * 56 + Math.floor(i / 6) * 22, y = 78;
+      g.fillStyle = '#e9edf1'; g.fillRect(x - 21, y - 26, 42, 50);                 // keystone putih
+      g.fillStyle = '#0a0b0d'; g.fillRect(x - 16, y - 18, 32, 30);
+      g.fillStyle = '#9a7f2c'; for (let k = 0; k < 8; k++) g.fillRect(x - 13 + k * 3.4, y - 16, 1.6, 8);
+      g.fillStyle = '#b9c2cb'; g.fillText(String(i + 1), x, y + 58);
+    }
+    g.fillStyle = '#f2f4f6'; g.fillRect(360 - 30, 150, 24 * 56 + 3 * 22 + 4, 26);   // strip label
+    g.fillStyle = '#4a525b'; g.font = '18px Consolas, monospace'; g.textAlign = 'left'; g.fillText('PATCH PANEL CAT6 · 24P', 360 - 20, 170);
+    g.fillStyle = '#41474f'; for (const x of [30, w - 30]) { g.beginPath(); g.arc(x, h / 2, 12, 0, 7); g.fill(); }
+  });
+  const mgr = mk(1024, 96, (g, w, h) => {
+    g.fillStyle = '#16181c'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#060708'; g.fillRect(60, 28, w - 120, 40);
+    g.fillStyle = '#2a2e34'; for (let x = 64; x < w - 64; x += 6) g.fillRect(x, 28, 3, 40);   // sikat (brush strip)
+    g.fillStyle = '#41474f'; for (const x of [20, w - 20]) { g.beginPath(); g.arc(x, h / 2, 7, 0, 7); g.fill(); }
+  });
+  return { blank, patch, mgr, mats: new Map() };
+}
+function fillMat(kind, rep = 1) {
+  fillTex ??= fillTextures();
+  const k = `${kind}:${rep}`;
+  if (!fillTex.mats.has(k)) {
+    let map = fillTex[kind];
+    if (rep !== 1) { map = map.clone(); map.repeat.set(1, rep); map.needsUpdate = true; }
+    fillTex.mats.set(k, new THREE.MeshStandardMaterial({ map, roughness: 0.7, metalness: 0.35 }));
+  }
+  return fillTex.mats.get(k);
+}
+function buildRackFill() {
+  racks.forEach((rg, r) => {
+    const occ = u => occupancy.has(slotKey(r, u));
+    if (![...Array(RACK_U).keys()].some(occ)) return;   // rak tanpa perangkat dibiarkan kosong
+    const fill = new THREE.Group(); fill.name = 'rackFill'; rg.add(fill);
+    const isNetAt = u => { const id = occupancy.get(slotKey(r, u)); const d = deviceIndex.get(id); return d && !isHost(d.node); };
+    const special = new Map();
+    let low = -1; for (let u = 0; u < RACK_U; u++) if (isNetAt(u)) { low = u; break; }
+    if (low > 0) { let u = low - 1; while (u >= 0 && (occ(u) || special.has(u))) u--; if (u >= 0) special.set(u, 'patch'); }
+    const panel = (u0, n, mat, z = 0.0025) => { const m = box(EAR_W, n * U - 0.0015, 0.004, mat); m.position.set(0, uY(u0) + (n - 1) * U / 2, FRONT_Z + z); m.receiveShadow = true; fill.add(m); return m; };
+    for (const [u, kind] of special) {
+      panel(u, 1, fillMat(kind));
+      if (kind === 'mgr') for (let i = 0; i < 5; i++) {        // jari D-ring
+        const f = box(0.012, 0.028, 0.03, M_MGR); f.position.set(-0.18 + i * 0.09, uY(u), FRONT_Z + 0.017); fill.add(f);
+      }
+    }
+  });
 }
 
 // --- simpan layout ke bridge (debounce)
@@ -775,6 +982,7 @@ function drawCables() {
   growNets = new Set();
   shadowsDirty();
   labelFocusId = undefined; applyLabelFocus();
+  if (traced != null) applyTrace();
 }
 
 function updateStatus(nodes) {
@@ -792,7 +1000,21 @@ function updateStatus(nodes) {
 function refreshPortLeds() {
   for (const p of portIndex.values()) {
     const peerUp = p.networkId > 0 && p.dev.node.running;
+    p.up = peerUp; p.blinkOn = true;
     p.led.material = peerUp ? M.ledOn : M.ledOff;
+    if (p.halo) p.halo.visible = peerUp;
+  }
+}
+
+// LED port berkedip seperti switch asli: sesekali saat diam, cepat saat ada paket ping berjalan
+function blinkPortLeds(now) {
+  const busy = packets.busy;
+  for (const p of portIndex.values()) {
+    if (!p.up || now < p.blinkAt) continue;
+    p.blinkOn = !p.blinkOn;
+    p.led.material = p.blinkOn ? M.ledOn : M.ledBlink;
+    if (p.halo) p.halo.visible = p.blinkOn;
+    p.blinkAt = now + (busy ? 25 + Math.random() * 70 : p.blinkOn ? 300 + Math.random() * 2600 : 35 + Math.random() * 80);
   }
 }
 
@@ -855,12 +1077,80 @@ function clearIso() {   // kembali ke tampilan ruangan: batas kamera & bayangan 
   Object.assign(key.shadow.camera, { left: -3.5, right: 5, top: 3, bottom: -2, near: 0.5, far: 10 });
   key.position.set(2.2, 3.4, 2.8); key.target.position.set(0, 0, 0); key.shadow.camera.updateProjectionMatrix();
 }
+// --- gaya realistis: ruang gelap (dinding disembunyikan), lantai gelap, cahaya dingin
+let floorTex = null;
+function darkFloorTexture() {
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const g = c.getContext('2d');
+  g.fillStyle = '#1a1f26'; g.fillRect(0, 0, 256, 256);
+  g.strokeStyle = '#2a323c'; g.lineWidth = 4; g.strokeRect(2, 2, 252, 252);
+  for (let i = 0; i < 40; i++) { g.fillStyle = '#10141a'; g.fillRect(40 + (i % 8) * 22, 40 + Math.floor(i / 8) * 40, 6, 6); }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(16, 16); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+function applyStyleEnv() {
+  const floor = scene.getObjectByName('roomFloor');
+  floorTex ??= { light: floor.material.map, dark: darkFloorTexture() };
+  const dark = false;   // gaya realistis tetap memakai ruangan terang (tema gelap disimpan bila nanti dibutuhkan)
+  floor.material.map = dark ? floorTex.dark : floorTex.light; floor.material.needsUpdate = true;
+  if (!ISO) { scene.background.setHex(dark ? 0x0b0f15 : 0xc7cfd8); ROOM_FOG.color.setHex(dark ? 0x0b0f15 : 0xc7cfd8); ROOM_FOG.near = dark ? 5 : 7; ROOM_FOG.far = dark ? 11 : 16; }
+  roomGroup.visible = !ISO && !dark;
+  hemi.intensity = dark ? 0.55 : 1.0; hemi.groundColor.setHex(dark ? 0x10151c : 0x8a929c);
+  key.intensity = dark ? 2.6 : 2.2;
+  fill.color.setHex(dark ? 0x7fb4ff : 0xe8f1ff); fill.intensity = dark ? 2.2 : 1.2;
+  renderer.toneMappingExposure = dark ? 1.05 : 0.95;
+}
+
+// --- trace kabel: klik kabel/port di mode Trace → seluruh jalur network menyala, kabel lain redup
+let traceMode = false, traced = null;
+function tracedMeshes() { return cableGroup.children.filter(m => m.userData?.net?.id === traced); }
+function applyTrace() {
+  for (const m of cableGroup.children) {
+    const on = traced == null || m.userData?.net?.id === traced;
+    if (m.material.transparent === on) m.material.needsUpdate = true;
+    m.material.transparent = !on; m.material.opacity = on ? 1 : 0.08; m.material.depthWrite = on;
+    if (on) m.material.emissive.setHex(0x000000);
+  }
+  labelGroup.visible = traced == null;
+  if (traced == null) { $('#mode').style.display = 'none'; return; }
+  const net = LAB.networks.find(n => n.id === traced);
+  const eps = endpointsByNet(LAB).get(traced) || [];
+  $('#mode').innerHTML = `⌁ <b>${net?.name ?? ''}</b> · ${eps.map(e => `${nodeName(e.nodeId)} ${ifName(e.nodeId, e.ifId)}`).join(' ⇄ ')}`;
+  $('#mode').style.display = 'block';
+}
+// kabel terdekat dari kursor di layar (kabel tipis sulit diklik dari jauh)
+function cableNear(ev, maxPx = 14) {
+  const r = renderer.domElement.getBoundingClientRect(), v = new THREE.Vector3();
+  let best = null, bd = maxPx;
+  for (const m of cableGroup.children) {
+    const c = m.userData?.pkt?.curve; if (!c) continue;
+    for (let i = 0; i <= 60; i++) {
+      c.getPointAt(i / 60, v).project(camera);
+      if (v.z > 1) continue;
+      const d = Math.hypot(r.left + (v.x + 1) / 2 * r.width - ev.clientX, r.top + (1 - v.y) / 2 * r.height - ev.clientY);
+      if (d < bd) { bd = d; best = m; }
+    }
+  }
+  return best;
+}
+function traceNet(id) { traced = id ?? null; applyTrace(); }
+function setTraceMode(on) {
+  traceMode = on; $('#btnTrace').classList.toggle('on', on);
+  if (on) toast(t('Mode Trace: klik kabel atau port untuk melihat jalurnya. Esc untuk keluar.'));
+  else traceNet(null);
+}
+function pulseTrace(now) {
+  if (traced == null) return;
+  const k = 0.35 + 0.3 * Math.sin(now / 160);
+  for (const m of tracedMeshes()) { m.material.emissive.copy(m.material.color).multiplyScalar(k); }
+}
+
 function setView(iso) {
   ISO = iso; localStorage.setItem('pnet3d.view', iso ? 'iso' : 'room');
   scene.background.setHex(iso ? 0xf5f7fa : 0xc7cfd8);
   scene.fog = iso ? null : ROOM_FOG;
   scene.getObjectByName('roomFloor').visible = !iso;
   roomGroup.visible = !iso;
+  applyStyleEnv();
   $('#btnView').textContent = t(iso ? '◇ Isometrik' : '▣ Ruangan');
   $('#btnView').classList.toggle('on', iso);
   resize();
@@ -1145,14 +1435,24 @@ buildRoom();
 roomGroup.visible = !ISO;
 
 // --- meja kerja (lebar, tanpa kursi supaya port laptop mudah diklik)
+const M_DESK_PRO = { top: new THREE.MeshStandardMaterial({ color: 0x2b3037, roughness: 0.55, metalness: 0.1 }),
+  edge: new THREE.MeshStandardMaterial({ color: 0x15181c, roughness: 0.5 }), leg: new THREE.MeshStandardMaterial({ color: 0x3b424b, roughness: 0.4, metalness: 0.7 }) };
+const M_GROMMET = new THREE.MeshStandardMaterial({ color: 0x0c0d0f, roughness: 0.6 });
+const M_GROMMET_RIM = new THREE.MeshStandardMaterial({ color: 0x5a616a, roughness: 0.35, metalness: 0.8 });
+const GROM_DX = -0.205, GROM_Z = -DESK_D / 2 + 0.07;   // lubang kabel di belakang kiri tiap posisi laptop
 function buildDesk(k) {
   const g = new THREE.Group(); g.position.set(deskX(k), 0, deskZ(k)); scene.add(g);
-  const top = box(DESK_W, 0.03, DESK_D, MO.wood); top.position.y = DESK_H - 0.015; g.add(top);
-  const edge = box(DESK_W, 0.03, 0.006, MO.woodEdge); edge.position.set(0, DESK_H - 0.015, DESK_D / 2); g.add(edge);
-  for (const sx of [-1, 1]) {   // kaki panel samping
-    const side = box(0.04, DESK_H - 0.03, DESK_D - 0.06, MO.metal); side.position.set(sx * (DESK_W / 2 - 0.04), (DESK_H - 0.03) / 2, 0); g.add(side);
+  const MOW = PRO ? { wood: M_DESK_PRO.top, woodEdge: M_DESK_PRO.edge, metal: M_DESK_PRO.leg } : MO;
+  for (let s = 0; s < DESK_SLOTS; s++) {
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.028, 0.004, 8, 28), M_GROMMET_RIM); rim.rotation.x = Math.PI / 2; rim.position.set(slotX(s) + GROM_DX, DESK_H + 0.001, GROM_Z); g.add(rim);
+    const hole = new THREE.Mesh(new THREE.CircleGeometry(0.027, 28), M_GROMMET); hole.rotation.x = -Math.PI / 2; hole.position.set(slotX(s) + GROM_DX, DESK_H + 0.0008, GROM_Z); g.add(hole);
   }
-  const modesty = box(DESK_W - 0.1, 0.35, 0.02, MO.metal); modesty.position.set(0, DESK_H - 0.25, -DESK_D / 2 + 0.05); g.add(modesty);
+  const top = box(DESK_W, 0.03, DESK_D, MOW.wood); top.position.y = DESK_H - 0.015; g.add(top);
+  const edge = box(DESK_W, 0.03, 0.006, MOW.woodEdge); edge.position.set(0, DESK_H - 0.015, DESK_D / 2); g.add(edge);
+  for (const sx of [-1, 1]) {   // kaki panel samping
+    const side = box(0.04, DESK_H - 0.03, DESK_D - 0.06, MOW.metal); side.position.set(sx * (DESK_W / 2 - 0.04), (DESK_H - 0.03) / 2, 0); g.add(side);
+  }
+  const modesty = box(DESK_W - 0.1, 0.35, 0.02, MOW.metal); modesty.position.set(0, DESK_H - 0.25, -DESK_D / 2 + 0.05); g.add(modesty);
   const tray = box(DESK_W - 0.12, 0.012, 0.1, MO.dark); tray.position.set(0, DESK_H - 0.12, -DESK_D / 2 + 0.11); g.add(tray);   // tray kabel bawah meja
   const plate = labelMesh(t('MEJA {n}', { n: k + 1 }), 0.16, 0.026, { color: '#fff', bg: '#2b3440', align: 'center' }); plate.position.set(DESK_W / 2 - 0.15, DESK_H - 0.015, DESK_D / 2 + 0.004); g.add(plate);
   g.userData.k = k;
@@ -1381,6 +1681,7 @@ renderer.domElement.addEventListener('pointerup', ev => {
   if (!downAt || Math.hypot(ev.clientX - downAt[0], ev.clientY - downAt[1]) > 5) return; // itu orbit, bukan klik
   if (designMode) return designClick(ev);
   const hit = pick(ev);
+  if (traceMode && hit?.object.userData?.kind !== 'cable' && hit?.object.userData?.kind !== 'port') { const near = cableNear(ev); if (near) return onClick(near.userData); }
   onClick(hit?.object.userData ?? null);
 });
 addEventListener('keydown', ev => {
@@ -1389,6 +1690,7 @@ addEventListener('keydown', ev => {
   if (placing) { setPlacing(null); return; }
   if (drag) { cancelDrag(); return; }
   if (document.activeElement?.closest?.('.conwin, input')) return;
+  if (traceMode || traced != null) { setTraceMode(false); return; }
   goBack();
 });
 
@@ -1597,6 +1899,11 @@ function onClick(ud) {
     if (ud?.kind === 'port' && ud.port.kind === 'dev' && ud.port !== drag.from) return finishDrag(ud.port);
     if (drag.snap) return finishDrag(drag.snap);   // magnet: klik di dekat port tujuan
     return cancelDrag();
+  }
+  if (traceMode) {
+    const id = ud?.kind === 'cable' ? ud.net?.id : ud?.kind === 'port' ? (ud.port.kind === 'patch' ? ud.port.networkId : ud.port.networkId || null) : null;
+    if (ud?.kind === 'port' && !id) toast(t('{d} {p} belum terhubung.', { d: ud.port.dev?.node.name ?? 'Patch', p: ud.port.ifName }));
+    return traceNet(id ?? null);
   }
   if (!ud) return;
   if (ud.kind === 'port') {
@@ -1941,6 +2248,8 @@ renderer.setAnimationLoop(now => {
   runTweens(now);
   blinkLeds(now);
   packets.update(now);
+  pulseTrace(now);
+  blinkPortLeds(now);
   controls.update();
   renderer.render(scene, camera);
 });
@@ -1962,7 +2271,7 @@ onLang(l => {
   for (const b of document.querySelectorAll('.conwin .bar button[data-a]')) b.title = t({ re: 'Sambung ulang', min: 'Kecilkan', x: 'Tutup' }[b.dataset.a]);
   cancelDrag();
   setLabelMode(labelMode); setCableMode(cableMode);           // teks tombol + gambar ulang kabel
-  setPacketBtn();
+  setPacketBtn(); applyStyleEnv();
   if (LAB) {
     if (DEMO) { LAB.lab.name = t('DEMO (tanpa PNETLab)'); $('#labName').textContent = LAB.lab.name; }
     if (LAB.nodes.length || LAB.lab.file) { $('#labMeta').textContent = labMetaText(); }
@@ -2043,9 +2352,11 @@ setCableMode(cableMode);
 function setPacketBtn() { $('#btnPackets').textContent = t('Paket: {m}', { m: t(packets.enabled ? 'nyala' : 'mati') }); }
 $('#btnPackets').onclick = () => { packets.setEnabled(!packets.enabled); setPacketBtn(); };
 setPacketBtn();
+$('#btnTrace').onclick = () => setTraceMode(!traceMode);
+applyStyleEnv();
 $('#btnAddRack').onclick = addRack;
 $('#btnDelRack').onclick = removeLastRack;
 $('#btnResetLayout').onclick = resetLayout;
 renderHelp();
-window.__rack = { scene, camera, controls, get lab() { return LAB; }, get racks() { return racks; }, get layout() { return layout; }, portIndex, deviceIndex, occupancy, uY, FRONT_Z, packets }; // debug
+window.__rack = { scene, camera, controls, get lab() { return LAB; }, get racks() { return racks; }, get layout() { return layout; }, portIndex, deviceIndex, occupancy, uY, FRONT_Z, packets, updateStatus, power }; // debug
 loadLab();

@@ -224,5 +224,5 @@ export function createPackets({ THREE, scene, camera, cableGroup, getLab, getKey
     enabled = on; localStorage.setItem('pnet3d.packets', on ? 'on' : 'off');
     if (!on) for (const p of live) if (p.ball) p.phase = 'done';
   }
-  return { watch, update, setEnabled, get enabled() { return enabled; }, onPing, ipMap: () => ipMap };
+  return { watch, update, setEnabled, get enabled() { return enabled; }, get busy() { return live.some(p => p.ball); }, onPing, ipMap: () => ipMap };
 }
