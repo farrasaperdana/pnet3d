@@ -158,7 +158,7 @@ const camera = new THREE.PerspectiveCamera(42, 1, 0.01, 50);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true; controls.dampingFactor = 0.07;
 controls.zoomToCursor = true; controls.zoomSpeed = 0.9; controls.rotateSpeed = 0.7; controls.panSpeed = 0.8;
-controls.minDistance = 0.35; controls.maxDistance = 7;
+controls.minDistance = 0.18; controls.maxDistance = 7;
 controls.maxPolarAngle = Math.PI * 0.55;
 const HOME = { pos: new THREE.Vector3(0.15, 1.15, 2.15), target: new THREE.Vector3(0, 0.68, 0) };
 // ------------------------------------------------------------------ animasi (tween ringan)
@@ -1335,6 +1335,27 @@ function buildIso() {
 // ------------------------------------------------------------------ interaksi
 const ray = new THREE.Raycaster();
 const ptr = new THREE.Vector2();
+// Zoom ke benda di bawah kursor: pusat orbit dipindah ke kedalaman benda itu (arah pandang tetap, tanpa lompatan).
+// Tanpa ini, pusat orbit tertinggal di depan rak (makin jauh saat meja bertambah) dan zoom berhenti sebelum sampai rak.
+{
+  const fwd = new THREE.Vector3(), tmp = new THREE.Vector3();
+  const shown = o => { for (; o; o = o.parent) if (!o.visible) return false; return true; };
+  let lastAt = 0;
+  renderer.domElement.addEventListener('wheel', ev => {
+    if (!controls.enabled || camTween || ev.timeStamp - lastAt < 90) return;
+    lastAt = ev.timeStamp;
+    const r = renderer.domElement.getBoundingClientRect();
+    ptr.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
+    ray.setFromCamera(ptr, camera);
+    const hit = ray.intersectObjects(scene.children, true).find(h => h.object.isMesh && shown(h.object));
+    if (!hit) return;
+    camera.getWorldDirection(fwd);
+    const depth = tmp.copy(hit.point).sub(camera.position).dot(fwd);
+    const cur = tmp.copy(controls.target).sub(camera.position).dot(fwd);
+    if (depth < 0.05 || Math.abs(depth - cur) < 0.02) return;
+    controls.target.copy(camera.position).addScaledVector(fwd, depth);
+  }, { capture: true, passive: true });
+}
 let hovered = null, drag = null, downAt = null;
 const HILITE = new THREE.Color(0x4aa3ff);
 
