@@ -8,20 +8,29 @@ Everything you do in 3D changes the real PNETLab lab, using **your own PNETLab s
 
 *Bahasa Indonesia: lihat [di bawah](#bahasa-indonesia).*
 
-| DC view | Isometric view |
+| Room view | Isometric view |
 |---|---|
-| ![Room view](docs/img/room.png) | ![Isometric view](docs/img/iso.png) |
+| ![Room view](docs/img/room.png) | ![Isometric view with live CPU/RAM and clock monitors](docs/img/iso.png) |
+| **Rack close-up** | **Exported topology diagram** |
+| ![Realistic router, switch and firewall faceplates](docs/img/rack.png) | ![Topology diagram exported as PNG](docs/img/diagram.png) |
 
 
 ## Features
 
-- Racks are filled from the lab's nodes (IOL routers/switches); VPCS nodes are drawn as laptops on desks.
+- Racks are filled from the lab's nodes; VPCS nodes are drawn as laptops on desks. Realistic 1U faceplates for
+  switches and routers (IOL), firewalls (FortiGate, ASA, Palo Alto, pfSense, …) and Linux/Windows servers (QEMU).
 - Cables come from the real topology. Click an empty port, then pick the target port from a list (or click near it)
   to plug a cable; click a cable to unplug it. Both can be undone for a few seconds.
 - Power on/off, multiple console windows at once (xterm.js over WebSocket → telnet), device list with search and focus.
+- Port LEDs follow the link and turn red on `shutdown`; hovering a port shows status, peer, VLAN/trunk and IP.
+  Both are read from the console output (`%LINK` logs, `show ip int brief`, `show interfaces status`, `show vlan brief`).
+- Ping packets animated along the cables, ⌁ Trace to highlight a whole path, cable colours per network or per function
+  (trunk / access / routed / internet).
+- ⤓ Export the cable list (CSV) or a layered topology diagram (PNG).
 - Rack edit mode (drag devices between slots/racks), rack names, automatic cable labels, tidy cable routing.
 - Design mode: create/open labs, add devices from the PNETLab template catalog, rename, change interface count, delete.
-- Two views: lab room, or an isometric raised-floor island.
+- Two views: lab room, or an isometric raised-floor island whose desk monitors show the PNETLab server's live CPU/RAM
+  and a clock.
 - English and Indonesian UI (ID / EN button; picked from the browser language, `?lang=en|id` forces one).
 - Multi-user: each request uses the browser's PNETLab cookie, so accounts, permissions and active labs stay separate.
   The bridge stores **no passwords and no sessions**.
@@ -92,6 +101,9 @@ di 3D, dan console tiap perangkat terbuka di jendela sendiri. Semua aksi menguba
 PNETLab Anda sendiri**. Proyek komunitas, bukan produk resmi PNETLab.
 
 Antarmuka tersedia dalam bahasa Indonesia dan Inggris (tombol ID / EN, otomatis mengikuti bahasa browser).
+Fitur lain: LED port ikut status link (merah saat `shutdown`), info port saat hover, animasi paket ping, ⌁ Trace,
+warna kabel per fungsi, ekspor CSV/PNG, model firewall & server untuk node QEMU, serta monitor CPU/RAM server dan jam
+di tampilan isometrik.
 
 **Pasang:**
 1. Unduh `pnet3d.tar.gz` dari halaman [Releases](../../releases), kirim ke server: `scp pnet3d.tar.gz root@<server>:/tmp/`
