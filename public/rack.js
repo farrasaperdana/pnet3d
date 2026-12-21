@@ -50,6 +50,8 @@ function makeDemoLab() {
   nodes.find(n => n.id === 20).interfaces[0].network_id = 99;
   return { lab: { name: t('DEMO (tanpa PNETLab)'), session: '-', file: '-' }, nodes, networks };
 }
+const demoSys = { hist: [] };
+const demoPoint = k => ({ k, cpu: Math.round((22 + 14 * Math.sin(k / 5) + 8 * Math.sin(k / 1.7) + Math.random() * 6) * 10) / 10, mem: Math.round((58 + 4 * Math.sin(k / 13) + Math.random()) * 10) / 10 });
 async function demoApi(method, url, body) {
   const L = demo;
   if (url === '/api/status') return { loggedIn: true, user: 'demo', mode: 'dev' };
@@ -97,6 +99,13 @@ async function demoApi(method, url, body) {
         : Array.from({ length: body.ethernet }, (_, k) => ({ id: k, name: `eth${k}`, network_id: keep.get(k) || 0 }));
     }
     return { ok: true };
+  }
+  if (url === '/api/sysinfo') {   // demo: angka tiruan yang bergerak pelan
+    const hist = demoSys.hist;
+    if (!hist.length) for (let i = 0; i < 59; i++) hist.push(demoPoint(i));
+    hist.push(demoPoint(hist.at(-1).k + 1)); while (hist.length > 60) hist.shift();
+    const c = hist.at(-1), total = 32 * 1073741824;
+    return { host: 'pnetlab-demo', cores: 8, load: [+(c.cpu / 12).toFixed(2), 1.1, 0.9], uptime: 86400, cpu: c.cpu, mem: c.mem, memUsed: total * c.mem / 100, memTotal: total, hist };
   }
   if (url === '/api/unplug') { L.nodes.find(x => x.id == body.node_id).interfaces.find(x => x.id == body.if_id).network_id = 0; return { ok: true }; }
   throw new Error('demo: ' + url);
@@ -1242,26 +1251,79 @@ function serverFaceTexture() {   // muka server: deretan unit dengan LED hijau
   }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
-function dashTexture(kind) {   // layar monitor di meja
-  const c = document.createElement('canvas'); c.width = 256; c.height = 150;
-  const g = c.getContext('2d');
-  g.fillStyle = '#0f1a2a'; g.fillRect(0, 0, 256, 150);
-  if (kind === 0) {
-    g.strokeStyle = '#3fd07a'; g.lineWidth = 3; g.beginPath();
-    for (let x = 0; x <= 150; x += 10) g.lineTo(12 + x, 110 - Math.abs(Math.sin(x / 18)) * 60 - x / 5);
-    g.stroke();
-    g.fillStyle = '#4aa3ff'; for (let i = 0; i < 5; i++) g.fillRect(180, 20 + i * 24, 20 + i * 11, 12);
-  } else {
-    g.font = '11px Consolas, monospace';
-    const lines = ['R1# show ip int brief', 'Gi0/0  10.0.0.1  up up', 'Gi0/1  10.0.1.1  up up', 'R1# ping 10.0.1.2', '!!!!! 5/5', 'SW1# show vlan brief', '10  USERS   active', '20  SERVERS active'];
-    lines.forEach((l, i) => { g.fillStyle = i % 3 === 0 ? '#9fd3ff' : '#c9f5d0'; g.fillText(l, 10, 18 + i * 16); });
-  }
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+// --- 2 monitor di meja (tampilan isometrik): kiri = CPU/RAM server PNETLab (live), kanan = jam & tanggal
+function makeScreen() {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 294;
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  return { c, g: c.getContext('2d'), tex };
 }
+const SYSV = { data: null, err: null, at: 0, busy: false };
+function drawSysScreen(sc) {
+  const { g } = sc, W = 512, H = 294, d = SYSV.data;
+  g.fillStyle = '#0b1422'; g.fillRect(0, 0, W, H);
+  g.fillStyle = '#6f8bad'; g.font = 'bold 17px Segoe UI, sans-serif'; g.textBaseline = 'alphabetic'; g.textAlign = 'left';
+  g.fillText(`PNETLab · ${d?.host ?? t('server')}`, 16, 28);
+  if (!d) {
+    g.fillStyle = '#8aa0b8'; g.font = '18px Segoe UI, sans-serif';
+    g.fillText(SYSV.err ? t('Data server tidak tersedia') : t('Memuat data server…'), 16, 150);
+    if (SYSV.err) { g.font = '14px Consolas, monospace'; g.fillStyle = '#5d7088'; g.fillText(String(SYSV.err).slice(0, 52), 16, 178); }
+    sc.tex.needsUpdate = true; return;
+  }
+  // grafik 2 menit terakhir
+  const cx = 16, cy = 44, cw = 300, ch = 200;
+  g.strokeStyle = '#1b2a3e'; g.lineWidth = 1;
+  for (let k = 0; k <= 4; k++) { g.beginPath(); g.moveTo(cx, cy + ch * k / 4); g.lineTo(cx + cw, cy + ch * k / 4); g.stroke(); }
+  const line = (key, col) => {
+    const h = d.hist; if (h.length < 2) return;
+    g.strokeStyle = col; g.lineWidth = 3; g.lineJoin = 'round'; g.beginPath();
+    h.forEach((p, k) => { const x = cx + cw * (k + 60 - h.length) / 59, y = cy + ch * (1 - Math.min(100, p[key]) / 100); k ? g.lineTo(x, y) : g.moveTo(x, y); });
+    g.stroke();
+  };
+  line('mem', '#4aa3ff'); line('cpu', '#3fd07a');
+  g.fillStyle = '#4f6480'; g.font = '12px Consolas, monospace'; g.fillText('100%', cx + 2, cy + 12); g.fillText(t('2 menit'), cx + 2, cy + ch + 18);
+  // angka besar
+  const gb = v => (v / 1073741824).toFixed(1);
+  const stat = (y, label, val, col, sub) => {
+    g.fillStyle = col; g.font = 'bold 15px Segoe UI, sans-serif'; g.fillText(label, 336, y);
+    g.font = 'bold 40px Segoe UI, sans-serif'; g.fillText(`${Math.round(val)}%`, 336, y + 40);
+    g.fillStyle = '#1b2a3e'; g.fillRect(336, y + 50, 160, 8); g.fillStyle = col; g.fillRect(336, y + 50, 160 * Math.min(100, val) / 100, 8);
+    g.fillStyle = '#8aa0b8'; g.font = '13px Segoe UI, sans-serif'; g.fillText(sub, 336, y + 76);
+  };
+  stat(62, 'CPU', d.cpu, '#3fd07a', `${d.cores} core · load ${d.load[0]}`);
+  stat(170, 'RAM', d.mem, '#4aa3ff', `${gb(d.memUsed)} / ${gb(d.memTotal)} GB`);
+  sc.tex.needsUpdate = true;
+}
+function drawClockScreen(sc) {
+  const { g } = sc, W = 512, H = 294, now = new Date(), loc = getLang() === 'id' ? 'id-ID' : 'en-GB';
+  g.fillStyle = '#0b1422'; g.fillRect(0, 0, W, H);
+  g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+  g.fillStyle = '#e6f1ff'; g.font = 'bold 92px Consolas, monospace';
+  g.fillText(now.toLocaleTimeString(loc, { hour: '2-digit', minute: '2-digit', hour12: false }).replace('.', ':'), W / 2, 150);
+  g.fillStyle = '#4aa3ff'; g.font = 'bold 34px Consolas, monospace';
+  g.fillText(String(now.getSeconds()).padStart(2, '0'), W / 2, 196);
+  g.fillStyle = '#9fb3c8'; g.font = '24px Segoe UI, sans-serif';
+  g.fillText(now.toLocaleDateString(loc, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }), W / 2, 248);
+  const tz = new Intl.DateTimeFormat(loc, { timeZoneName: 'short' }).formatToParts(now).find(p => p.type === 'timeZoneName')?.value;
+  if (tz) { g.fillStyle = '#4f6480'; g.font = '15px Segoe UI, sans-serif'; g.fillText(tz, W / 2, 276); }
+  g.textAlign = 'left';
+  sc.tex.needsUpdate = true;
+}
+async function pollSys() {
+  if (SYSV.busy) return; SYSV.busy = true;
+  try { SYSV.data = await api('GET', '/api/sysinfo'); SYSV.err = null; }
+  catch (e) { SYSV.err = e.message; if (/404|Tidak ada/i.test(e.message)) SYSV.data = null; }
+  finally { SYSV.busy = false; SYSV.at = Date.now(); }
+}
+setInterval(() => {   // jam tiap detik; data server tiap 3 detik — hanya saat tampilan isometrik terlihat
+  if (!ISO || !isoTex || document.hidden) return;
+  drawClockScreen(isoTex.dash[1]);
+  if (Date.now() - SYSV.at > 3000) pollSys().then(() => isoTex && drawSysScreen(isoTex.dash[0]));
+}, 1000);
 let isoTex = null;
 function buildIso() {
   for (const o of [...isoGroup.children]) isoGroup.remove(o);
-  isoTex ??= { tile: tileTexture(), face: serverFaceTexture(), dash: [dashTexture(0), dashTexture(1)] };
+  isoTex ??= { tile: tileTexture(), face: serverFaceTexture(), dash: [makeScreen(), makeScreen()] };
+  drawSysScreen(isoTex.dash[0]); drawClockScreen(isoTex.dash[1]);
   const nr = racks.length, lastDesk = deskZ(desks.length - 1);
   const ex0 = rackX(0) - 0.5, ex1 = rackX(nr - 1) + 0.5;           // kandang kaca rak jaringan
   const sx0 = deskX() - DESK_W / 2, srvN = 4, SP = 0.64;             // deret server di belakang meja
@@ -1320,7 +1382,7 @@ function buildIso() {
     const stand = box(0.04, 0.22, 0.04, IM.mon); stand.position.y = 0.11; m.add(stand);
     const base = box(0.18, 0.012, 0.12, IM.mon); base.position.y = 0.006; m.add(base);
     const frame = box(0.5, 0.3, 0.025, IM.mon); frame.position.y = 0.38; m.add(frame);
-    const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.47, 0.27), new THREE.MeshBasicMaterial({ map: isoTex.dash[i] }));
+    const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.47, 0.27), new THREE.MeshBasicMaterial({ map: isoTex.dash[i].tex }));
     scr.position.set(0, 0.38, 0.0135); m.add(scr);
   }
   // kamera isometrik

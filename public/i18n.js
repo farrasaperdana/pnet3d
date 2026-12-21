@@ -45,6 +45,7 @@ const EN = {
   'jaringan bersama': 'shared network', 'Belum ada kabel untuk diekspor.': 'No cables to export yet.',
   'Belum ada perangkat untuk diekspor.': 'No devices to export yet.',
   '{n} kabel diekspor ke CSV': '{n} cables exported to CSV', 'Diagram diekspor ke PNG': 'Diagram exported to PNG',
+  'server': 'server', 'Data server tidak tersedia': 'Server data unavailable', 'Memuat data server…': 'Loading server data…', '2 menit': '2 min',
   'Animasi paket saat ping di console': 'Animate packets when you ping in a console',
   'Tujuan {ip} belum dikenal. Ketik "show ip" di console perangkat tujuan agar paket digambar sampai tujuan.': 'Destination {ip} is not known yet. Type "show ip" in the destination device\'s console so the packet can be drawn all the way.',
   'Muat ulang topologi dari PNETLab': 'Reload topology from PNETLab',

@@ -90,6 +90,9 @@ panel **Mode desain** muncul untuk memilih atau membuat lab. Butuh Node >= 20.18
 - **Model 3D node QEMU**: firewall (FortiGate, ASA, Palo Alto, pfSense, dll.) tampil sebagai firewall 1U beraksen merah,
   server Linux/Windows sebagai server 1U dengan drive bay; router QEMU (CSR, vIOS, VyOS, MikroTik, Junos) memakai muka router.
 
+- **Monitor di tampilan isometrik**: layar kiri menampilkan CPU & RAM server PNETLab secara live (grafik 2 menit, core, load, GB terpakai;
+  endpoint `/api/sysinfo`, hanya untuk pengguna yang sudah login), layar kanan menampilkan jam, tanggal, dan zona waktu.
+
 ## Catatan
 - **Password dan sesi tidak disimpan di bridge.** Sesi PNETLab ada di cookie browser masing-masing pengguna; restart
   bridge tidak membuat pengguna logout. Lab aktif tiap pengguna diingat di cookie `pnet3d_lab`.

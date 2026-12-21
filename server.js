@@ -17,6 +17,7 @@ import http from 'node:http';
 import net from 'node:net';
 import path from 'node:path';
 import fs from 'node:fs/promises';
+import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { fetch, Agent } from 'undici';
@@ -425,6 +426,41 @@ app.put('/api/layout/:key', wrap(async (req, res, pnet) => {
   await fs.mkdir(CFG.layoutDir, { recursive: true });
   await fs.writeFile(layoutFile(req.params.key), JSON.stringify({ racks, devices, savedBy: user, savedAt: new Date().toISOString() }, null, 2));
   return { ok: true };
+}));
+
+// CPU & RAM server tempat bridge berjalan (= server PNETLab saat dipasang di /3d/), untuk layar monitor di scene 3D.
+// Sampel tiap 2 detik, riwayat 2 menit. Hanya untuk pengguna yang sudah login PNETLab (whoami di-cache 60 detik).
+const SYS = { hist: [], last: null };
+function cpuTimes() { let idle = 0, total = 0; for (const c of os.cpus()) { for (const v of Object.values(c.times)) total += v; idle += c.times.idle; } return { idle, total }; }
+async function memInfo() {
+  try {
+    const t = await fs.readFile('/proc/meminfo', 'utf8'), kb = k => Number(new RegExp(`^${k}:\\s+(\\d+)`, 'm').exec(t)?.[1] || 0) * 1024;
+    const total = kb('MemTotal'), avail = kb('MemAvailable') || kb('MemFree');
+    if (total) return { total, used: total - avail };
+  } catch { /* bukan Linux */ }
+  return { total: os.totalmem(), used: os.totalmem() - os.freemem() };
+}
+async function sampleSys() {
+  const now = cpuTimes(), prev = SYS.last; SYS.last = now;
+  if (!prev) return;
+  const dt = now.total - prev.total, cpu = dt > 0 ? Math.round((1 - (now.idle - prev.idle) / dt) * 1000) / 10 : 0;
+  const m = await memInfo();
+  SYS.hist.push({ t: Date.now(), cpu, mem: Math.round(m.used / m.total * 1000) / 10 });
+  if (SYS.hist.length > 60) SYS.hist.shift();
+  SYS.mem = m;
+}
+sampleSys(); setInterval(sampleSys, 2000).unref();
+const whoCache = new Map();   // cookie -> berlaku sampai
+app.get('/api/sysinfo', wrap(async (req, res, pnet) => {
+  const key = req.headers.cookie || '';
+  if (!(whoCache.get(key) > Date.now())) {
+    if (!await pnet.whoami()) throw httpErr(401, 'Belum login');
+    whoCache.set(key, Date.now() + 60_000);
+    if (whoCache.size > 500) whoCache.clear();
+  }
+  const cur = SYS.hist.at(-1) || { cpu: 0, mem: 0 };
+  return { host: os.hostname(), cores: os.cpus().length, load: os.loadavg().map(v => Math.round(v * 100) / 100), uptime: Math.round(os.uptime()),
+    cpu: cur.cpu, mem: cur.mem, memUsed: SYS.mem?.used ?? 0, memTotal: SYS.mem?.total ?? os.totalmem(), hist: SYS.hist };
 }));
 
 app.use('/api', (req, res) => res.status(404).json({ error: 'Tidak ada' }));
