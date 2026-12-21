@@ -81,6 +81,15 @@ panel **Mode desain** muncul untuk memilih atau membuat lab. Butuh Node >= 20.18
 - **⌁ Trace**: klik tombol lalu klik kabel atau port (cukup di dekat kabel) → seluruh jalur network itu menyala berdenyut,
   kabel lain meredup, dan label jalur tampil di atas (mis. `USER-PC2 · demo-access-user e0/2 ⇄ demo-pc-2 eth0`). Esc keluar.
 
+- **LED port ikut status link**: hijau = up, padam = tanpa kabel / perangkat atau lawan mati, **merah = shutdown**.
+  Dibaca dari output console (log `%LINK`/`%LINEPROTO`, `show ip int brief`, `show interfaces status`, perintah `shutdown` / `no shutdown`).
+- **Info port saat hover**: status link, perangkat & port lawan, VLAN / trunk / routed, dan IP bila sudah terlihat di console.
+- **Warna: fungsi**: kabel diwarnai per fungsi (trunk biru, access kuning, routed oranye, internet/cloud merah) dengan legenda.
+  Mode trunk/access/VLAN diambil dari console; bila belum ada, ditebak dari jenis perangkat di kedua ujung.
+- **⤓ Ekspor**: daftar kabel (CSV, bisa dibuka di Excel) dan diagram topologi 2D (PNG) berlapis router → switch → PC/server.
+- **Model 3D node QEMU**: firewall (FortiGate, ASA, Palo Alto, pfSense, dll.) tampil sebagai firewall 1U beraksen merah,
+  server Linux/Windows sebagai server 1U dengan drive bay; router QEMU (CSR, vIOS, VyOS, MikroTik, Junos) memakai muka router.
+
 ## Catatan
 - **Password dan sesi tidak disimpan di bridge.** Sesi PNETLab ada di cookie browser masing-masing pengguna; restart
   bridge tidak membuat pengguna logout. Lab aktif tiap pengguna diingat di cookie `pnet3d_lab`.

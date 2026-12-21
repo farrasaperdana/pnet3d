@@ -5,6 +5,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { t, trMsg, applyHtml, getLang, setLang, onLang } from './i18n.js';
 import { createPackets } from './packets.js';
+import { createIfState } from './ifstate.js';
 applyHtml();
 
 const U = 0.04445;
@@ -34,14 +35,19 @@ function makeDemoLab() {
   const iol = (id, name, n) => ({ id, name, type: 'iol', image: /core/.test(name) ? 'i86bi_LinuxL3-AdvEnterpriseK9-M2_157_3.bin' : 'i86bi_LinuxL2-AdvEnterpriseK9-M_152.bin', status: 0, running: false, port: 30319 + id,
     interfaces: Array.from({ length: n }, (_, i) => ({ id: (i % 4) * 16 + Math.floor(i / 4), name: `e${Math.floor(i / 4)}/${i % 4}`, network_id: 0 })) });
   const pc = (id, name) => ({ id, name, type: 'vpcs', status: 0, running: false, port: 30319 + id, interfaces: [{ id: 0, name: 'eth0', network_id: 0 }] });
+  const qemu = (id, name, template, ifn) => ({ id, name, type: 'qemu', template, status: 0, running: false, port: 30319 + id, interfaces: ifn.map((nm, i) => ({ id: i, name: nm, network_id: 0 })) });
   const nodes = [iol(1, 'demo-core-a', 4), iol(2, 'demo-core-b', 4), iol(3, 'demo-dist-a', 4), iol(4, 'demo-dist-b', 4),
-    iol(5, 'demo-access-user', 8), iol(6, 'demo-access-srv', 8), pc(10, 'demo-pc-1'), pc(11, 'demo-pc-2'), pc(14, 'demo-server')];
+    iol(5, 'demo-access-user', 8), iol(6, 'demo-access-srv', 8), pc(10, 'demo-pc-1'), pc(11, 'demo-pc-2'), pc(14, 'demo-server'),
+    qemu(20, 'demo-fw', 'fortinet', ['port1', 'port2', 'port3', 'port4']), qemu(21, 'demo-web', 'linux', ['e0', 'e1'])];
   const networks = []; let nid = 0;
   const link = (a, ai, b, bi, name) => { const id = ++nid; networks.push({ id, name, type: 'bridge' });
     nodes.find(n => n.id === a).interfaces[ai].network_id = id; nodes.find(n => n.id === b).interfaces[bi].network_id = id; };
   link(1, 0, 2, 0, 'CORE-INTERCONNECT'); link(1, 1, 3, 0, 'CORE-A-TO-DIST-A'); link(2, 1, 4, 0, 'CORE-B-TO-DIST-B');
   link(3, 1, 5, 0, 'DIST-A-TO-USER'); link(4, 1, 6, 0, 'DIST-B-TO-SRV');
   link(5, 1, 10, 0, 'USER-PC1'); link(5, 2, 11, 0, 'USER-PC2'); link(6, 1, 14, 0, 'SHARED-SERVER');
+  link(20, 1, 1, 2, 'FW-TO-CORE-A'); link(6, 2, 21, 0, 'WEB-SERVER');
+  networks.push({ id: 99, name: 'INTERNET', type: 'pnet0' });
+  nodes.find(n => n.id === 20).interfaces[0].network_id = 99;
   return { lab: { name: t('DEMO (tanpa PNETLab)'), session: '-', file: '-' }, nodes, networks };
 }
 async function demoApi(method, url, body) {
@@ -240,6 +246,7 @@ const M = {
   ledOff: new THREE.MeshStandardMaterial({ color: 0x1d2a20, roughness: 0.4 }),
   ledOn: new THREE.MeshStandardMaterial({ color: 0x3fff6a, emissive: 0x2bff55, emissiveIntensity: 2.2 }),
   ledAmber: new THREE.MeshStandardMaterial({ color: 0xffb347, emissive: 0xff9a1f, emissiveIntensity: 1.8 }),
+  ledRed: new THREE.MeshStandardMaterial({ color: 0xff4d4d, emissive: 0xff2020, emissiveIntensity: 2 }),
   btn: new THREE.MeshStandardMaterial({ color: 0x0f1216, roughness: 0.4, metalness: 0.6 }),
   proBody: new THREE.MeshStandardMaterial({ color: 0x1c2026, roughness: 0.45, metalness: 0.7 }),
   proPost: new THREE.MeshStandardMaterial({ color: 0x111418, roughness: 0.5, metalness: 0.6 }),
@@ -312,6 +319,7 @@ const HALO_MAT = (() => {
   const t = new THREE.CanvasTexture(c);
   return new THREE.SpriteMaterial({ map: t, color: 0x3fff6a, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.85 });
 })();
+const HALO_RED = (() => { const m = HALO_MAT.clone(); m.color.setHex(0xff3030); return m; })();
 function buildPort(parent, x, y, data, color = null) {
   const g = new THREE.Group(); g.position.set(x, y, 0);
   const rim = box(0.0145, 0.0125, 0.004, M.socketRim); rim.position.z = 0.002; g.add(rim);
@@ -346,6 +354,7 @@ function proRouterLayout(n) {
   return { pitch, pos, end: x0 + (cols - 1) * pitch, slots: n };
 }
 function proFaceMaterial(node, h) {
+  if (isFirewall(node)) return proFirewallFace(node, h);
   if (isRouter(node)) return proRouterFace(node, h);
   const ifs = node.interfaces.length, key = `sw:${ifs}:${node.interfaces.map(i => i.name).join(',')}`;
   if (proTexCache.has(key)) return proTexCache.get(key);
@@ -420,8 +429,75 @@ function proRouterFace(node, h) {
   const m = new THREE.MeshStandardMaterial({ map: t, roughness: 0.5, metalness: 0.4 });
   proTexCache.set(key, m); return m;
 }
+// --- firewall 1U: aksen merah, LED status, port berderet seperti router
+function proFirewallFace(node, h) {
+  const ifs = node.interfaces.length, key = `fw:${ifs}:${node.interfaces.map(i => i.name).join(',')}`;
+  if (proTexCache.has(key)) return proTexCache.get(key);
+  const PX = 5000, W = Math.round(BODY_W * PX), H = Math.round(h * PX);
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  const X = x => (x + BODY_W / 2) * PX, Y = y => (h / 2 - y) * PX;
+  const grd = g.createLinearGradient(0, 0, 0, H); grd.addColorStop(0, '#2b2f35'); grd.addColorStop(0.5, '#202328'); grd.addColorStop(1, '#191b1f');
+  g.fillStyle = grd; g.fillRect(0, 0, W, H);
+  g.fillStyle = '#b3261e'; g.fillRect(0, 0, W, 0.0028 * PX);                       // strip merah di atas
+  g.fillStyle = 'rgba(0,0,0,0.5)'; g.fillRect(0, H - 3, W, 3);
+  g.fillStyle = '#c9372c'; g.font = `bold ${Math.round(0.0062 * PX)}px Segoe UI, sans-serif`; g.textAlign = 'left'; g.textBaseline = 'middle';
+  g.fillText('FIREWALL', X(-0.212), Y(-0.0125));
+  g.font = `${Math.round(0.0032 * PX)}px Consolas, monospace`; g.fillStyle = '#8a939c';
+  [['PWR', '#3fb950'], ['HA', '#3fb950'], ['ALM', '#4a2020']].forEach(([l, col], k) => {
+    const cx = X(-0.06 + k * 0.009), cy = Y(0.009);
+    g.fillStyle = col; g.beginPath(); g.arc(cx, cy, 0.0013 * PX, 0, 7); g.fill();
+    g.fillStyle = '#8a939c'; g.textAlign = 'center'; g.fillText(l, cx, cy + 0.0042 * PX);
+  });
+  const L = proRouterLayout(ifs), sw = 0.0135 * PX, sh = 0.0112 * PX;
+  g.fillStyle = '#121418'; g.fillRect(X(-0.008) - sw * 0.8, 8, X(L.end) - X(-0.008) + sw * 1.6, H - 16);
+  g.font = `${Math.round(0.0034 * PX)}px Consolas, monospace`; g.textAlign = 'center'; g.fillStyle = '#c6d0da';
+  const names = sortIf(node.interfaces.map(i => i.name));
+  for (let i = 0; i < ifs; i++) { const [x, y] = L.pos(i), cy = Y(y); g.fillText(names[i], X(x), (ifs > 6 ? (i % 2 === 0 ? cy - sh / 2 - 0.0026 * PX : cy + sh / 2 + 0.0026 * PX) : cy + sh / 2 + 0.0034 * PX)); }
+  // port MGMT + HA (gambar saja)
+  const mx = Math.max(L.end + 0.03, 0.15);
+  for (const [k, l] of [[0, 'MGMT'], [1, 'HA']]) {
+    const cx = X(mx + k * 0.022), cy = Y(0.001);
+    if (cx + sw > W - 30) break;
+    g.fillStyle = '#7d858d'; g.fillRect(cx - sw / 2, cy - sh / 2, sw, sh);
+    g.fillStyle = '#050607'; g.fillRect(cx - sw / 2 + 4, cy - sh / 2 + 4, sw - 8, sh - 8);
+    g.fillStyle = '#8a939c'; g.fillText(l, cx, cy + sh / 2 + 0.0034 * PX);
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  const m = new THREE.MeshStandardMaterial({ map: t, roughness: 0.5, metalness: 0.4 });
+  proTexCache.set(key, m); return m;
+}
+// --- server 1U: deretan drive bay 2.5" dengan LED, area port di kanan
+function proServerFace(node, h, portX0) {
+  const win = /win/i.test(node.template || node.image || ''), key = `sv:${win}:${portX0.toFixed(3)}`;
+  if (proTexCache.has(key)) return proTexCache.get(key);
+  const PX = 5000, W = Math.round(BODY_W * PX), H = Math.round(h * PX);
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  const X = x => (x + BODY_W / 2) * PX, Y = y => (h / 2 - y) * PX;
+  const grd = g.createLinearGradient(0, 0, 0, H); grd.addColorStop(0, '#d5dbe1'); grd.addColorStop(0.5, '#c3cad1'); grd.addColorStop(1, '#aab2ba');
+  g.fillStyle = grd; g.fillRect(0, 0, W, H);
+  g.fillStyle = 'rgba(0,0,0,0.35)'; g.fillRect(0, H - 3, W, 3);
+  // kisi ventilasi di kiri
+  g.fillStyle = '#5f676f';
+  for (let r = 0; r < 4; r++) for (let k = 0; k < 6; k++) { g.beginPath(); g.arc(X(-0.212) + k * 14 + (r % 2) * 7, Y(0.0145) + r * 26, 4, 0, 7); g.fill(); }
+  // drive bay
+  const x0 = -0.022, x1 = portX0 - 0.016, bw = 0.0158, n = Math.max(2, Math.floor((x1 - x0) / bw));
+  for (let i = 0; i < n; i++) {
+    const bx = X(x0 + i * bw), by = Y(0.0165), w = bw * PX - 6, hh = 0.033 * PX;
+    g.fillStyle = '#2b3036'; g.fillRect(bx, by, w, hh);
+    g.fillStyle = '#3a4047'; for (let k = 0; k < 7; k++) g.fillRect(bx + 8, by + 18 + k * 18, w - 16, 7);
+    g.fillStyle = i % 3 === 2 ? '#2f80ed' : '#3fb950'; g.fillRect(bx + w - 22, by + 8, 12, 6);
+    g.fillStyle = '#b9c0c7'; g.fillRect(bx + 4, by + hh - 14, w - 8, 8);
+  }
+  g.fillStyle = '#4a525a'; g.font = `bold ${Math.round(0.0034 * PX)}px Segoe UI, sans-serif`; g.textAlign = 'right'; g.textBaseline = 'middle';
+  g.fillText(win ? 'WINDOWS SERVER' : 'LINUX SERVER', X(portX0 - 0.018), Y(-0.0175));
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  const m = new THREE.MeshStandardMaterial({ map: t, roughness: 0.4, metalness: 0.5 });
+  proTexCache.set(key, m); return m;
+}
 function proPorts(g, node, dev, ifs) {
-  if (isRouter(node)) {
+  if (isRouter(node) || isFirewall(node)) {
     const L = proRouterLayout(ifs.length);
     ifs.forEach((itf, i) => { const [x, y] = L.pos(i);
       const p = buildPort(g, x, y, { kind: 'dev', nodeId: node.id, ifId: itf.id, ifName: itf.name, networkId: itf.network_id, dev });
@@ -447,12 +523,17 @@ function buildDevice(node, rackGroup, u, role) {
   const body = box(BODY_W, h, DEV_D, pro ? M.proBody : isNet ? M.router : M.server); body.position.z = -DEV_D / 2; g.add(body);
   const face = box(BODY_W, h, 0.004, pro ? proFaceMaterial(node, h) : isNet ? M.routerFace : M.serverFace); face.position.z = 0.002; g.add(face);
   for (const sx of [-1, 1]) { const e = box((EAR_W - BODY_W) / 2, h, 0.003, M.ear); e.position.set(sx * (BODY_W / 2 + (EAR_W - BODY_W) / 4), 0, 0.0015); g.add(e); }
-  if (!isNet) { // server: grill ventilasi
+  if (!isNet && PRO) {   // server: drive bay di muka (posisi port dihitung sama seperti di bawah)
+    const n = node.interfaces.length, rows = n > 4 ? 2 : 1, perRow = Math.ceil(n / rows);
+    const pitch = Math.min(0.0185, 0.225 / Math.max(1, perRow - 1));
+    face.material = proServerFace(node, h, 0.205 - (perRow - 1) * pitch);
+  } else if (!isNet) { // server: grill ventilasi
     for (let i = 0; i < 14; i++) { const v = box(0.0025, h * 0.6, 0.001, M.btn); v.position.set(-0.03 + i * 0.006, 0, 0.0045); g.add(v); }
   }
 
-  const lbl = labelMesh(node.name, 0.13, 0.016); lbl.position.set(-0.112, 0.008, 0.0042); g.add(lbl);
-  const sub = labelMesh(`${node.type.toUpperCase()} · id ${node.id} · :${node.port}`, 0.13, 0.011, { color: '#8fa3b8', font: '' });
+  const lightFace = !isNet && PRO;   // muka server perak -> tulisan gelap
+  const lbl = labelMesh(node.name, 0.13, 0.016, lightFace ? { color: '#1f2933' } : {}); lbl.position.set(-0.112, 0.008, 0.0042); g.add(lbl);
+  const sub = labelMesh(`${node.type.toUpperCase()} · id ${node.id} · :${node.port}`, 0.13, 0.011, { color: lightFace ? '#4a5560' : '#8fa3b8', font: '' });
   sub.position.set(-0.112, -0.008, 0.0042); g.add(sub);
 
   // tombol power + LED
@@ -728,8 +809,45 @@ function setCableMode(m) {
   if (LAB) drawCables();
 }
 
+// --- warna kabel: per network (bawaan) atau per fungsi (trunk / access / routed / WAN)
+let colorMode = localStorage.getItem('pnet3d.colorMode') || 'net';
+const FUNC = {
+  trunk: { c: 0x2f80ed, l: 'trunk (switch ↔ switch)' },
+  access: { c: 0xf2c94c, l: 'access (ke PC/server)' },
+  routed: { c: 0xf2994a, l: 'routed / uplink router' },
+  wan: { c: 0xeb5757, l: 'internet / cloud' },
+};
+function cableFunc(net) {
+  if (!net || !LAB) return 'access';
+  if (/pnet|cloud|nat|internet/i.test(net.type || '') || /internet|wan|isp|cloud/i.test(net.name || '')) return 'wan';
+  const eps = [];
+  for (const n of LAB.nodes) for (const i of n.interfaces) if (i.network_id === net.id) eps.push({ n, info: ifState.get(n.id, i.name) });
+  if (eps.some(e => e.info?.mode === 'trunk')) return 'trunk';
+  if (eps.some(e => e.info?.mode === 'routed')) return 'routed';
+  if (eps.some(e => e.info?.mode === 'access' && e.info.vlan)) return 'access';
+  if (eps.some(e => isHost(e.n))) return 'access';
+  if (eps.some(e => isRouter(e.n) || isFirewall(e.n))) return 'routed';
+  return 'trunk';
+}
+const cableColor = net => colorMode === 'func' ? FUNC[cableFunc(net)].c : netColor(net?.name);
+let funcSig = '';
+const funcSignature = () => (LAB?.networks || []).map(n => n.id + cableFunc(n)).join(',');
+function recolorIfChanged() { const s = funcSignature(); if (s !== funcSig) { funcSig = s; scheduleCables(); } }
+function setColorMode(m) {
+  colorMode = m; localStorage.setItem('pnet3d.colorMode', m);
+  $('#btnColor').textContent = t('Warna: {m}', { m: t(m === 'func' ? 'fungsi' : 'jaringan') });
+  renderCableLegend();
+  if (LAB) { funcSig = funcSignature(); drawCables(); }
+}
+function renderCableLegend() {
+  const el = $('#cableLegend');
+  el.style.display = colorMode === 'func' ? 'block' : 'none';
+  el.innerHTML = `<b>${t('Warna kabel per fungsi')}</b>` + Object.values(FUNC).map(f => `<div><i style="background:#${f.c.toString(16).padStart(6, '0')}"></i>${t(f.l)}</div>`).join('')
+    + `<div class="meta">${t('VLAN/trunk dibaca dari console: show interfaces status, show vlan brief.')}</div>`;
+}
+
 function addCable(pa, pb, net, endpoints) {
-  const color = netColor(net?.name);
+  const color = cableColor(net);
   const tidy = cableMode === 'tidy';
   const curve = tidy ? tidyRoute(pa, pb, laneCounter++) : cableCurve(portWorld(pa), portWorld(pb), portDir(pa), portDir(pb));
   const segs = Math.round(Math.min(220, Math.max(48, curve.getLength() * (tidy ? 90 : 60))));
@@ -768,10 +886,16 @@ const rackLetter = i => String.fromCharCode(65 + i);
 const slotKey = (r, u) => `${r}:${u}`;
 const layoutKey = () => DEMO ? 'demo' : String(LAB?.lab?.id || 'default').replace(/[^A-Za-z0-9_-]/g, '_');
 const packets = createPackets({ THREE, scene, camera, cableGroup, getLab: () => LAB, getKey: layoutKey, toast, t });
+// status interface (shutdown, up/down, VLAN, IP) dibaca dari output console
+const ifState = createIfState({ getKey: layoutKey, onChange: () => { if (!LAB) return; refreshPortLeds(); if (colorMode === 'func') recolorIfChanged(); } });
+const ifInfo = p => p?.kind === 'dev' ? ifState.get(p.nodeId, p.ifName) : null;
 
 // perangkat 'host' (server/PC) vs 'net' (router/switch) -> menentukan rak default & tampilan
 // router vs switch: image IOL 'L2' = switch, 'L3' = router; tanpa image -> tebak dari nama
-const isRouter = n => { const im = n.image || ''; if (/l2/i.test(im)) return false; if (/l3|router|csr|vios(?!l2)|xr/i.test(im)) return true;
+const FW_RX = /asa|forti|palo|panos|pfsense|opnsense|checkpoint|sophos|firepower|ftd|srx/i;
+const isFirewall = n => FW_RX.test(`${n.template || ''} ${n.image || ''}`) || /(^|[-_ ])(fw|firewall)([-_ ]|\d|$)/i.test(n.name || '');
+const isRouter = n => { if (isFirewall(n)) return false; const im = `${n.template || ''} ${n.image || ''}`; if (/l2|viosl2|nxos|veos|cumulus/i.test(im)) return false;
+  if (/l3|router|csr|vios|xr|vyos|mikrotik|vmx|junos|c8000|isr/i.test(im)) return true;
   return /(^|[-_ ])(r\d+|rtr|router|isp|edge|wan|gw)([-_ ]|\d|$)/i.test(n.name || ''); };
 const isHost = n => n.type === 'vpcs' || /linux|win|server|vpcs|docker|ubuntu|centos/i.test(n.template || '');
 function rackX(i, n = racks.length) { return (i - (n - 1) / 2) * RACK_PITCH; }
@@ -931,12 +1055,20 @@ function updateStatus(nodes) {
   refreshPortLeds();
   if (typeof renderDevList === 'function') renderDevList();
 }
+// LED port: hijau = link up, padam = tanpa kabel / perangkat mati / lawan down, merah = shutdown (admin down)
 function refreshPortLeds() {
+  const byNet = new Map();
+  for (const p of portIndex.values()) if (p.networkId > 0) { if (!byNet.has(p.networkId)) byNet.set(p.networkId, []); byNet.get(p.networkId).push(p); }
+  const down = q => !q.dev.node.running || ['admin', 'down'].includes(ifInfo(q)?.state);
   for (const p of portIndex.values()) {
-    const peerUp = p.networkId > 0 && p.dev.node.running;
-    p.up = peerUp; p.blinkOn = true;
-    p.led.material = peerUp ? M.ledOn : M.ledOff;
-    if (p.halo) p.halo.visible = peerUp;
+    const run = p.dev.node.running, st = ifInfo(p);
+    const admin = run && st?.state === 'admin';
+    let up = p.networkId > 0 && run && !admin && st?.state !== 'down';
+    const peers = byNet.get(p.networkId) || [];
+    if (up && peers.length === 2 && down(peers.find(q => q !== p))) up = false;
+    p.up = up; p.admin = admin; p.blinkOn = true;
+    p.led.material = admin ? M.ledRed : up ? M.ledOn : M.ledOff;
+    if (p.halo) { p.halo.visible = up || admin; p.halo.material = admin ? HALO_RED : HALO_MAT; }
   }
 }
 
@@ -1227,13 +1359,33 @@ const hiliteRim = new THREE.MeshStandardMaterial({ color: 0x4aa3ff, emissive: 0x
 function nodeName(id) { return deviceIndex.get(id)?.node.name ?? `node ${id}`; }
 function ifName(nodeId, ifId) { return portIndex.get(`${nodeId}:${ifId}`)?.ifName ?? `if ${ifId}`; }
 
+// info port saat kursor di atasnya: status link, lawan, VLAN/mode, IP
+function portTip(p) {
+  const net = LAB.networks.find(n => n.id === p.networkId), st = ifInfo(p), run = p.dev.node.running;
+  const esc = s => String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+  const rows = [];
+  const status = p.admin ? `<span style="color:#ff6b6b">${t('shutdown (admin down)')}</span>`
+    : !net ? t('tanpa kabel') : !run ? t('perangkat mati') : p.up ? `<span style="color:#3fb950">up</span>` : `<span style="color:#d29922">down</span>`;
+  rows.push(`${t('status')}: ${status}`);
+  if (net) {
+    const eps = endpointsByNet(LAB).get(net.id) || [];
+    const peer = eps.length === 2 ? eps.find(e => !(e.nodeId === p.nodeId && e.ifId === p.ifId)) : null;
+    rows.push(peer ? `${t('ke')}: ${esc(nodeName(peer.nodeId))} ${esc(ifName(peer.nodeId, peer.ifId))}` : `${t('ke')}: ${esc(net.name)} (${eps.length} ${t('perangkat')})`);
+  }
+  if (st?.mode === 'trunk') rows.push(`${t('mode')}: trunk`);
+  else if (st?.vlan) rows.push(`VLAN: ${st.vlan} (access)`);
+  else if (st?.mode === 'routed') rows.push(`${t('mode')}: routed`);
+  if (st?.ip) rows.push(`IP: ${st.ip}${st.prefix != null ? '/' + st.prefix : ''}`);
+  if (!st && run) rows.push(`<i>${t(p.dev.laptop || p.dev.node.type === 'vpcs' ? 'ketik "show ip" di console untuk melihat IP' : 'ketik "show ip int brief" / "show interfaces status" di console untuk IP & VLAN')}</i>`);
+  if (!net) rows.push(t('klik untuk mulai colok'));
+  return `<b>${esc(p.dev.node.name)}</b> ${esc(p.ifName)}<br><span class="k">${rows.join('<br>')}</span>`;
+}
 function tipFor(ud) {
   if (ud.kind === 'rackTitle') return `<b>${layout.racks[ud.rack]?.title || 'RACK ' + rackLetter(ud.rack)}</b><br><span class="k">${t('klik untuk ganti nama rak')}</span>`;
   if (ud.kind === 'port') {
     const p = ud.port;
     if (p.kind === 'patch') return `<b>Patch</b> ${p.net.name}`;
-    const net = LAB.networks.find(n => n.id === p.networkId);
-    return `<b>${p.dev.node.name}</b> ${p.ifName}<br><span class="k">${net ? t('terhubung → {n}', { n: net.name }) : t('kosong — klik untuk mulai colok')}</span>`;
+    return portTip(p);
   }
   if (ud.kind === 'cable') {
     const e = ud.endpoints.map(x => `${nodeName(x.nodeId)} ${ifName(x.nodeId, x.ifId)}`).join(' ⇄ ');
@@ -1242,6 +1394,134 @@ function tipFor(ud) {
   if (ud.kind === 'power') return `<b>${ud.dev.node.name}</b><br><span class="k">power: ${t(ud.dev.node.running ? 'ON — klik untuk stop' : 'OFF — klik untuk start')}</span>`;
   if (ud.kind === 'console') return `<b>${ud.dev.node.name}</b> console<br><span class="k">telnet :${ud.dev.node.port}${ud.dev.node.running ? '' : t(' (nyalakan dulu)')}</span>`;
   return '';
+}
+
+// ------------------------------------------------------------------ ekspor topologi (CSV daftar kabel, PNG diagram 2D)
+function download(name, blob) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+const fileBase = () => (LAB?.lab?.name || 'lab').replace(/[^\w.-]+/g, '_').replace(/^_+|_+$/g, '') || 'lab';
+const funcName = net => ({ trunk: 'trunk', access: 'access', routed: 'routed', wan: 'internet/cloud' }[cableFunc(net)]);
+function cableRows() {
+  const rows = [], ends = endpointsByNet(LAB);
+  const nm = id => LAB.nodes.find(n => n.id === id)?.name ?? `node ${id}`;
+  const ifn = (nid, iid) => LAB.nodes.find(n => n.id === nid)?.interfaces.find(i => i.id === iid)?.name ?? `if ${iid}`;
+  const info = e => { const s = ifState.get(e.nodeId, ifn(e.nodeId, e.ifId)); return s ? [s.mode === 'trunk' ? 'trunk' : s.vlan ? `vlan ${s.vlan}` : s.mode || '', s.ip ? s.ip + (s.prefix != null ? '/' + s.prefix : '') : ''] : ['', '']; };
+  for (const net of LAB.networks) {
+    const eps = ends.get(net.id) || []; if (!eps.length) continue;
+    const pairs = eps.length === 2 ? [[eps[0], eps[1]]] : eps.map(e => [e, null]);
+    for (const [a, b] of pairs) rows.push({
+      net: net.name, func: funcName(net),
+      aDev: nm(a.nodeId), aIf: ifn(a.nodeId, a.ifId), aMode: info(a)[0], aIp: info(a)[1],
+      bDev: b ? nm(b.nodeId) : `(${t('jaringan bersama')}: ${net.name})`, bIf: b ? ifn(b.nodeId, b.ifId) : '', bMode: b ? info(b)[0] : '', bIp: b ? info(b)[1] : '',
+    });
+  }
+  return rows;
+}
+function exportCsv() {
+  if (!LAB) return;
+  const rows = cableRows();
+  if (!rows.length) return toast(t('Belum ada kabel untuk diekspor.'));
+  const head = ['network', 'fungsi', 'perangkat_a', 'port_a', 'mode_a', 'ip_a', 'perangkat_b', 'port_b', 'mode_b', 'ip_b'];
+  const q = v => /[",;\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v);
+  const body = rows.map(r => [r.net, r.func, r.aDev, r.aIf, r.aMode, r.aIp, r.bDev, r.bIf, r.bMode, r.bIp].map(q).join(','));
+  download(`${fileBase()}-kabel.csv`, new Blob(['\ufeff' + [head.join(','), ...body].join('\r\n')], { type: 'text/csv;charset=utf-8' }));
+  toast(t('{n} kabel diekspor ke CSV', { n: rows.length }), 'ok');
+}
+// diagram berlapis: router/firewall di atas, switch di tengah (urut jarak dari atas), PC/server di bawah
+function exportPng() {
+  if (!LAB || !LAB.nodes.length) return toast(t('Belum ada perangkat untuk diekspor.'));
+  const ends = endpointsByNet(LAB);
+  const nodes = LAB.nodes.map(n => ({ id: 'n' + n.id, n, label: n.name, kind: isFirewall(n) ? 'fw' : isRouter(n) ? 'rt' : isHost(n) ? (n.type === 'vpcs' ? 'pc' : 'srv') : 'sw' }));
+  const byId = new Map(nodes.map(x => [x.id, x]));
+  const edges = [];
+  for (const net of LAB.networks) {
+    const eps = ends.get(net.id) || []; if (!eps.length) continue;
+    const ifn = e => LAB.nodes.find(n => n.id === e.nodeId)?.interfaces.find(i => i.id === e.ifId)?.name ?? '';
+    if (eps.length === 2) edges.push({ a: 'n' + eps[0].nodeId, b: 'n' + eps[1].nodeId, ai: ifn(eps[0]), bi: ifn(eps[1]), net });
+    else { const hub = { id: 'x' + net.id, label: net.name, kind: 'net' }; nodes.push(hub); byId.set(hub.id, hub); for (const e of eps) edges.push({ a: 'n' + e.nodeId, b: hub.id, ai: ifn(e), bi: '', net }); }
+  }
+  const adj = new Map(nodes.map(x => [x.id, []]));
+  for (const e of edges) { adj.get(e.a)?.push(e.b); adj.get(e.b)?.push(e.a); }
+  // lapisan: BFS dari router/firewall (kalau tidak ada: switch dengan tetangga terbanyak)
+  const isEnd = x => x.kind === 'pc' || x.kind === 'srv';
+  let roots = nodes.filter(x => x.kind === 'rt' || x.kind === 'fw');
+  if (!roots.length) { const sw = nodes.filter(x => !isEnd(x)).sort((a, b) => adj.get(b.id).length - adj.get(a.id).length); roots = sw.slice(0, 1); }
+  const depth = new Map(roots.map(x => [x.id, 0])), q = roots.map(x => x.id);
+  while (q.length) { const id = q.shift(); for (const y of adj.get(id)) if (!depth.has(y) && !isEnd(byId.get(y))) { depth.set(y, depth.get(id) + 1); q.push(y); } }
+  const maxNet = Math.max(0, ...[...depth.values()]);
+  for (const x of nodes) if (!depth.has(x.id)) depth.set(x.id, isEnd(x) ? maxNet + 1 : 0);
+  for (const x of nodes) if (isEnd(x)) depth.set(x.id, maxNet + 1);
+  const layers = []; for (const x of nodes) (layers[depth.get(x.id)] ??= []).push(x);
+  const L = layers.filter(Boolean);
+  // urutkan tiap lapisan mengikuti posisi tetangga di lapisan atasnya
+  const pos = new Map();
+  L.forEach((row, li) => {
+    if (li > 0) row.sort((a, b) => { const bc = x => { const ps = adj.get(x.id).map(y => pos.get(y)).filter(v => v != null); return ps.length ? ps.reduce((s, v) => s + v, 0) / ps.length : 1e9; }; return bc(a) - bc(b); });
+    row.forEach((x, i) => pos.set(x.id, (i + 0.5) / row.length));
+  });
+  const NW = 150, NH = 54, GX = 60, GY = 110, PAD = 60;
+  const sameTop = edges.some(e => depth.get(e.a) === 0 && depth.get(e.b) === 0), TOP = sameTop ? 170 : 96;
+  const W = Math.max(900, Math.max(...L.map(r => r.length)) * (NW + GX) + PAD * 2), H = TOP + L.length * (NH + GY) - GY + PAD + 70;
+  const c = document.createElement('canvas'), S = 2; c.width = W * S; c.height = H * S;
+  const g = c.getContext('2d'); g.scale(S, S);
+  g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, H);
+  g.fillStyle = '#111827'; g.font = 'bold 22px Segoe UI, sans-serif'; g.textBaseline = 'alphabetic'; g.fillText(LAB.lab.name, PAD, 44);
+  g.fillStyle = '#6b7280'; g.font = '13px Segoe UI, sans-serif';
+  g.fillText(t('{n} perangkat · {k} kabel · {d}', { n: LAB.nodes.length, k: edges.length, d: new Date().toLocaleString() }), PAD, 66);
+  const xy = new Map();
+  L.forEach((row, li) => { const span = row.length * (NW + GX) - GX, x0 = (W - span) / 2; row.forEach((x, i) => xy.set(x.id, [x0 + i * (NW + GX) + NW / 2, TOP + li * (NH + GY) + NH / 2])); });
+  const hex = v => '#' + v.toString(16).padStart(6, '0');
+  // kabel + nama port di dekat ujung
+  // kabel antar perangkat di lapisan yang sama digambar melengkung di atas kotak, supaya tidak menembus perangkat lain
+  // titik keluar lengkung disebar di sisi atas kotak: yang ke kiri di kiri, yang ke kanan di kanan, yang jauh di dalam (bersarang)
+  const arcOff = new Map();
+  for (const x of nodes) {
+    const [px] = xy.get(x.id);
+    const mine = edges.filter(e => (e.a === x.id || e.b === x.id) && Math.abs(xy.get(e.a)[1] - xy.get(e.b)[1]) < 1)
+      .map(e => ({ e, dx: xy.get(e.a === x.id ? e.b : e.a)[0] - px }));
+    const order = [...mine.filter(m => m.dx < 0).sort((a, b) => b.dx - a.dx), ...mine.filter(m => m.dx > 0).sort((a, b) => b.dx - a.dx)];
+    order.forEach((m, i) => arcOff.set(`${x.id}|${edges.indexOf(m.e)}`, order.length === 1 ? 0 : (-0.36 + 0.72 * i / (order.length - 1)) * NW));
+  }
+  for (const [ei, e] of edges.entries()) {
+    let [x1, y1] = xy.get(e.a), [x2, y2] = xy.get(e.b);
+    const arc = Math.abs(y1 - y2) < 1;
+    if (arc) { x1 += arcOff.get(`${e.a}|${ei}`) || 0; x2 += arcOff.get(`${e.b}|${ei}`) || 0; }
+    const dx = Math.abs(x2 - x1);
+    const P = arc
+      ? (() => { const ya = y1 - NH / 2, h = Math.min(75, 24 + dx * 0.12), cx = (x1 + x2) / 2, cy = ya - h * 2;
+          return u => [(1 - u) ** 2 * x1 + 2 * (1 - u) * u * cx + u * u * x2, (1 - u) ** 2 * ya + 2 * (1 - u) * u * cy + u * u * ya]; })()
+      : u => [x1 + (x2 - x1) * u, y1 + (y2 - y1) * u];
+    g.strokeStyle = hex(cableColor(e.net)); g.lineWidth = 3; g.beginPath();
+    for (let k = 0; k <= 40; k++) { const [x, y] = P(k / 40); k ? g.lineTo(x, y) : g.moveTo(x, y); }
+    g.stroke();
+    g.font = '11px Consolas, monospace'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    const d = Math.hypot(x2 - x1, y2 - y1) || 1, k = arc ? Math.min(0.3, 34 / dx) : Math.min(0.42, (NH / 2 + 16) / d * 1.25);
+    for (const [lbl, u] of [[e.ai, k], [e.bi, 1 - k]]) {
+      if (!lbl) continue;
+      const [lx, ly] = P(u), w = g.measureText(lbl).width + 8;
+      g.fillStyle = '#ffffff'; g.fillRect(lx - w / 2, ly - 8, w, 16); g.fillStyle = '#374151'; g.fillText(lbl, lx, ly);
+    }
+  }
+  const STY = { rt: ['#e8f1fd', '#2f80ed', 'ROUTER'], fw: ['#fdecea', '#c9372c', 'FIREWALL'], sw: ['#eef7ee', '#2e8b57', 'SWITCH'], pc: ['#fff8e1', '#b7791f', 'PC'], srv: ['#f3eefc', '#7e57c2', 'SERVER'], net: ['#f3f4f6', '#6b7280', 'NETWORK'] };
+  for (const x of nodes) {
+    const [cx, cy] = xy.get(x.id), [bg, fg, tag] = STY[x.kind];
+    g.fillStyle = bg; g.strokeStyle = fg; g.lineWidth = 2;
+    g.beginPath(); g.roundRect(cx - NW / 2, cy - NH / 2, NW, NH, x.kind === 'net' ? NH / 2 : 8); g.fill(); g.stroke();
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillStyle = fg; g.font = 'bold 10px Segoe UI, sans-serif'; g.fillText(tag, cx, cy - 12);
+    g.fillStyle = '#111827'; g.font = 'bold 14px Segoe UI, sans-serif';
+    let lbl = x.label; while (g.measureText(lbl).width > NW - 14 && lbl.length > 4) lbl = lbl.slice(0, -2) + '…';
+    g.fillText(lbl, cx, cy + 8);
+  }
+  // legenda warna
+  g.textAlign = 'left'; g.font = '12px Segoe UI, sans-serif';
+  const legend = colorMode === 'func' ? Object.values(FUNC).map(f => [f.c, t(f.l)]) : [];
+  let lx = PAD; const ly = H - 34;
+  for (const [col, l] of legend) { g.fillStyle = hex(col); g.fillRect(lx, ly - 4, 22, 5); g.fillStyle = '#374151'; g.fillText(l, lx + 28, ly); lx += g.measureText(l).width + 64; }
+  g.fillStyle = '#9ca3af'; g.textAlign = 'right'; g.fillText('PNET 3D', W - PAD, H - 30);
+  c.toBlob(b => { download(`${fileBase()}-diagram.png`, b); toast(t('Diagram diekspor ke PNG'), 'ok'); }, 'image/png');
 }
 
 // ------------------------------------------------------------------ mode edit rak (geser perangkat)
@@ -2025,7 +2305,9 @@ function focusConsole(c) {
 function fakeConsoleSocket(c) {
   let line = '';
   const ws = { readyState: 1, close() { this.readyState = 3; this.onclose?.(); } };
-  const ios = c.node.type === 'iol', prompt = ios ? `\r\n${c.node.name}#` : '\r\nVPCS> ';
+  const ios = c.node.type === 'iol';
+  let cmode = 'exec', curIf = null;
+  const P = () => ios ? `\r\n${c.node.name}${cmode === 'exec' ? '' : cmode === 'config' ? '(config)' : '(config-if)'}#` : '\r\nVPCS> ';
   const ipOf = n => n.demoIp ?? (n.demoIp = `10.0.0.${n.id}`);
   const say = (s, ms = 0) => setTimeout(() => ws.readyState === 1 && ws.onmessage?.({ data: s }), ms);
   // demo: ping berhasil kalau tujuan & semua perangkat di jalur menyala
@@ -2033,30 +2315,58 @@ function fakeConsoleSocket(c) {
     const seen = new Set([c.node.id]), q = [c.node];
     while (q.length) {
       const x = q.shift(); if (x === dst) return true;
-      for (const i of x.interfaces) if (i.network_id > 0)
-        for (const y of LAB.nodes) if (!seen.has(y.id) && y.running && y.interfaces.some(j => j.network_id === i.network_id)) { seen.add(y.id); q.push(y); }
+      for (const i of x.interfaces) if (i.network_id > 0 && !x.demoIf?.[i.name]?.admin)
+        for (const y of LAB.nodes) if (!seen.has(y.id) && y.running && y.interfaces.some(j => j.network_id === i.network_id && !y.demoIf?.[j.name]?.admin)) { seen.add(y.id); q.push(y); }
     }
     return false;
   };
+  const longIf = n => n.replace(/^e(?:th(?:ernet)?)?\s*(?=\d)/i, 'Ethernet');
+  const demoIf = c.node.demoIf ??= {};   // status interface tiruan: { 'e0/1': { admin, mode, vlan } }
   const run = cmd => {
     let m;
-    if (cmd === 'show ip' && !ios) return say(`\r\nNAME        : ${c.node.name}[demo]\r\nIP/MASK     : ${ipOf(c.node)}/24\r\nGATEWAY     : 0.0.0.0\r\n` + prompt);
-    if (cmd === 'show ip int brief' || cmd === 'sh ip int br')
-      return say(`\r\nInterface              IP-Address      OK? Method Status                Protocol\r\nEthernet0/0            ${ipOf(c.node)}     YES manual up                    up\r\n` + prompt);
-    if ((m = cmd.match(/^ip\s+(\d+\.\d+\.\d+\.\d+)/)) && !ios) { c.node.demoIp = m[1]; return say(`\r\nPC : ${m[1]} 255.255.255.0\r\n` + prompt); }
+    if (ios) {
+      if (/^(conf(igure)?\s+t(erminal)?)$/i.test(cmd)) { cmode = 'config'; return say('\r\nEnter configuration commands, one per line.  End with CNTL/Z.' + P()); }
+      if (/^(end|exit)$/i.test(cmd) && cmode !== 'exec') { cmode = /^exit$/i.test(cmd) && cmode === 'if' ? 'config' : 'exec'; curIf = null; return say(P()); }
+      if (cmode !== 'exec' && (m = cmd.match(/^int(?:erface)?\s+(e(?:th(?:ernet)?)?\s*\d+\/\d+)$/i))) {
+        const nm = m[1].toLowerCase().replace(/^e\D*/, 'e');
+        if (!c.node.interfaces.some(i => i.name === nm)) return say(`\r\n% Invalid input detected at '^' marker.` + P());
+        curIf = nm; cmode = 'if'; return say(P());
+      }
+      if (cmode === 'if' && (m = cmd.match(/^(no\s+)?shut(?:down)?$/i))) {
+        const st = (demoIf[curIf] ??= {}); st.admin = !m[1];
+        const peerUp = !st.admin && c.node.interfaces.find(i => i.name === curIf)?.network_id > 0;
+        say(P());
+        return say(`\r\n*Dec 21 10:00:0${Math.floor(Math.random() * 9)}.123: %LINK-${st.admin ? 5 : 3}-${st.admin ? 'CHANGED' : 'UPDOWN'}: Interface ${longIf(curIf)}, changed state to ${st.admin ? 'administratively down' : peerUp ? 'up' : 'down'}` + P(), 500);
+      }
+      if (cmode === 'if' && (m = cmd.match(/^switchport\s+mode\s+(trunk|access)$/i))) { (demoIf[curIf] ??= {}).mode = m[1].toLowerCase(); return say(P()); }
+      if (cmode === 'if' && (m = cmd.match(/^switchport\s+access\s+vlan\s+(\d+)$/i))) { Object.assign(demoIf[curIf] ??= {}, { mode: 'access', vlan: +m[1] }); return say(P()); }
+      if (cmode === 'if' && /^ip\s+address\s/i.test(cmd)) return say(P());
+      if (/^(show|sh)\s+(interfaces?|int)\s+status$/i.test(cmd)) {
+        const rows = c.node.interfaces.map(i => { const st = demoIf[i.name] || {}, conn = st.admin ? 'disabled' : i.network_id > 0 ? 'connected' : 'notconnect';
+          return `${longIf(i.name).replace('Ethernet', 'Et').padEnd(10)}${''.padEnd(19)}${conn.padEnd(13)}${String(st.mode === 'trunk' ? 'trunk' : st.vlan || 1).padEnd(11)}auto   auto unknown`; });
+        return say(`\r\n\r\nPort      Name               Status       Vlan       Duplex  Speed Type\r\n${rows.join('\r\n')}` + P());
+      }
+    }
+    if (cmd === 'show ip' && !ios) return say(`\r\nNAME        : ${c.node.name}[demo]\r\nIP/MASK     : ${ipOf(c.node)}/24\r\nGATEWAY     : 0.0.0.0\r\n` + P());
+    if (cmd === 'show ip int brief' || cmd === 'sh ip int br') {
+      const rows = c.node.interfaces.map((i, k) => { const st = (ios && demoIf[i.name]) || {}, s = st.admin ? 'administratively down' : i.network_id > 0 ? 'up' : 'down';
+        return `${longIf(i.name).padEnd(23)}${(k === 0 ? ipOf(c.node) : 'unassigned').padEnd(16)}YES ${k === 0 ? 'manual' : 'unset '} ${s.padEnd(22)}${s === 'up' ? 'up' : 'down'}`; });
+      return say(`\r\nInterface              IP-Address      OK? Method Status                Protocol\r\n${rows.join('\r\n')}\r\n` + P());
+    }
+    if ((m = cmd.match(/^ip\s+(\d+\.\d+\.\d+\.\d+)/)) && !ios) { c.node.demoIp = m[1]; return say(`\r\nPC : ${m[1]} 255.255.255.0\r\n` + P()); }
     if ((m = cmd.match(/^ping\s+(\S+)/))) {
       const dst = LAB.nodes.find(n => ipOf(n) === m[1] || n.name.toLowerCase() === m[1].toLowerCase());
       const ip = dst ? ipOf(dst) : m[1], ok = !!dst && dst !== c.node && reach(dst);
       if (ios) {
         say(`\r\nType escape sequence to abort.\r\nSending 5, 100-byte ICMP Echos to ${ip}, timeout is 2 seconds:\r\n`);
         for (let k = 0; k < 5; k++) say(ok ? '!' : '.', 300 + k * 350);
-        return say(`\r\nSuccess rate is ${ok ? 100 : 0} percent (${ok ? 5 : 0}/5)` + prompt, 2200);
+        return say(`\r\nSuccess rate is ${ok ? 100 : 0} percent (${ok ? 5 : 0}/5)` + P(), 2200);
       }
       say('\r\n');
       for (let k = 1; k <= 5; k++) say(ok ? `84 bytes from ${ip} icmp_seq=${k} ttl=64 time=${(0.4 + Math.random()).toFixed(3)} ms\r\n` : dst ? `${ip} icmp_seq=${k} timeout\r\n` : `host (${ip}) not reachable\r\n`, k * 650);
-      return say(prompt, 5 * 650 + 100);
+      return say(P(), 5 * 650 + 100);
     }
-    say((cmd ? `\r\n(demo) ${cmd}\r\n` : '\r\n') + prompt.replace(/^\r\n/, ''));
+    say((cmd ? `\r\n(demo) ${cmd}\r\n` : '\r\n') + P().replace(/^\r\n/, ''));
   };
   ws.send = buf => {
     for (const ch of new TextDecoder().decode(buf)) {
@@ -2073,7 +2383,7 @@ function connectConsole(c) {
   if (DEMO) {
     const ws = c.ws = fakeConsoleSocket(c);
     c.win.dataset.state = 'connecting';
-    ws.onmessage = e => { c.term.write(e.data); packets.watch(c.node, e.data); };
+    ws.onmessage = e => { c.term.write(e.data); packets.watch(c.node, e.data); ifState.watch(c.node, e.data); };
     ws.onopen = () => { c.win.dataset.state = 'open'; setTimeout(() => ws.send(new TextEncoder().encode('\r')), 200); };
     ws.onclose = () => { if (c.ws === ws) c.win.dataset.state = 'closed'; };
     return;
@@ -2086,7 +2396,8 @@ function connectConsole(c) {
   const dec = new TextDecoder();
   ws.onmessage = e => {
     c.term.write(typeof e.data === 'string' ? e.data : new Uint8Array(e.data));
-    packets.watch(c.node, typeof e.data === 'string' ? e.data : dec.decode(e.data, { stream: true }));
+    const txt = typeof e.data === 'string' ? e.data : dec.decode(e.data, { stream: true });
+    packets.watch(c.node, txt); ifState.watch(c.node, txt);
   };
   ws.onopen = () => { c.win.dataset.state = 'open'; setTimeout(() => ws.readyState === 1 && ws.send(new TextEncoder().encode('\r')), 400); };
   ws.onclose = () => { if (c.ws === ws) c.win.dataset.state = 'closed'; };
@@ -2204,7 +2515,7 @@ onLang(l => {
   if (old) { const es = labelMesh(t('APAR'), 0.16, 0.06, { color: '#fff', bg: '#c8262b', align: 'center' }); es.name = 'apar'; es.position.copy(old.position); roomGroup.remove(old); roomGroup.add(es); }
   for (const b of document.querySelectorAll('.conwin .bar button[data-a]')) b.title = t({ re: 'Sambung ulang', min: 'Kecilkan', x: 'Tutup' }[b.dataset.a]);
   cancelDrag();
-  setLabelMode(labelMode); setCableMode(cableMode);           // teks tombol + gambar ulang kabel
+  setLabelMode(labelMode); setCableMode(cableMode); setColorMode(colorMode);   // teks tombol + gambar ulang kabel
   setPacketBtn(); applyStyleEnv();
   if (LAB) {
     if (DEMO) { LAB.lab.name = t('DEMO (tanpa PNETLab)'); $('#labName').textContent = LAB.lab.name; }
@@ -2283,6 +2594,12 @@ $('#btnLabels').onclick = () => setLabelMode({ ends: 'mid', mid: 'off', off: 'en
 setLabelMode(labelMode);
 $('#btnCables').onclick = () => setCableMode(cableMode === 'tidy' ? 'free' : 'tidy');
 setCableMode(cableMode);
+$('#btnColor').onclick = () => setColorMode(colorMode === 'func' ? 'net' : 'func');
+setColorMode(colorMode);
+$('#btnExport').onclick = e => { e.stopPropagation(); const m = $('#exportMenu'); m.style.display = m.style.display === 'block' ? 'none' : 'block'; };
+document.addEventListener('click', e => { if (!e.target.closest('#exportMenu')) $('#exportMenu').style.display = 'none'; });
+$('#expCsv').onclick = () => { $('#exportMenu').style.display = 'none'; exportCsv(); };
+$('#expPng').onclick = () => { $('#exportMenu').style.display = 'none'; exportPng(); };
 function setPacketBtn() { $('#btnPackets').textContent = t('Paket: {m}', { m: t(packets.enabled ? 'nyala' : 'mati') }); }
 $('#btnPackets').onclick = () => { packets.setEnabled(!packets.enabled); setPacketBtn(); };
 setPacketBtn();
@@ -2292,5 +2609,5 @@ $('#btnAddRack').onclick = addRack;
 $('#btnDelRack').onclick = removeLastRack;
 $('#btnResetLayout').onclick = resetLayout;
 renderHelp();
-window.__rack = { scene, camera, controls, get lab() { return LAB; }, get racks() { return racks; }, get layout() { return layout; }, portIndex, deviceIndex, occupancy, uY, FRONT_Z, packets, updateStatus, power }; // debug
+window.__rack = { scene, camera, controls, get lab() { return LAB; }, get racks() { return racks; }, get layout() { return layout; }, portIndex, deviceIndex, occupancy, uY, FRONT_Z, packets, updateStatus, power, ifState, openConsole, exportCsv, exportPng, tipFor }; // debug
 loadLab();
