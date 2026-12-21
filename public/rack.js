@@ -852,76 +852,10 @@ function buildWorldInner(lab) {
   const x0 = rackX(0) - 0.45, x1 = deskX() + DESK_W / 2 + 0.2, cx = (x0 + x1) / 2, rows = desks.length - 1;
   HOME.target.set(cx, 0.85, 0.1 + rows * 0.6);
   HOME.pos.set(cx + 0.1, 1.85 + rows * 0.35, 1.2 + (x1 - x0) * 0.75 + rows * DESK_ROW);
-  if (PRO) buildRackFill();
   if (ISO) buildIso(); else clearIso();
   drawCables();
   updateStatus(lab.nodes);
   shadowsDirty();
-}
-
-// --- gaya realistis: satu patch panel 24 port dekoratif di bawah perangkat jaringan.
-//     Semua hanya tampilan: tidak masuk occupancy, tidak bisa diklik, dibangun ulang tiap buildWorld.
-let fillTex = null;
-function fillTextures() {
-  const mk = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
-  const blank = mk(1024, 96, (g, w, h) => {
-    g.fillStyle = '#1a1d22'; g.fillRect(0, 0, w, h);
-    g.fillStyle = 'rgba(255,255,255,0.05)'; g.fillRect(40, 0, w - 80, 2);
-    g.fillStyle = '#0f1114'; for (const y of [30, 62]) g.fillRect(70, y, w - 140, 3);
-    g.fillStyle = '#41474f'; for (const x of [20, w - 20]) { g.beginPath(); g.arc(x, h / 2, 7, 0, 7); g.fill(); }
-    g.fillStyle = 'rgba(0,0,0,0.6)'; g.fillRect(0, h - 2, w, 2);
-  });
-  blank.wrapT = THREE.RepeatWrapping;
-  const patch = mk(2048, 192, (g, w, h) => {
-    g.fillStyle = '#202328'; g.fillRect(0, 0, w, h);
-    g.fillStyle = 'rgba(255,255,255,0.07)'; g.fillRect(0, 0, w, 3);
-    g.font = '20px Consolas, monospace'; g.textAlign = 'center'; g.fillStyle = '#e9edf1';
-    for (let i = 0; i < 24; i++) {
-      const x = 360 + i * 56 + Math.floor(i / 6) * 22, y = 78;
-      g.fillStyle = '#e9edf1'; g.fillRect(x - 21, y - 26, 42, 50);                 // keystone putih
-      g.fillStyle = '#0a0b0d'; g.fillRect(x - 16, y - 18, 32, 30);
-      g.fillStyle = '#9a7f2c'; for (let k = 0; k < 8; k++) g.fillRect(x - 13 + k * 3.4, y - 16, 1.6, 8);
-      g.fillStyle = '#b9c2cb'; g.fillText(String(i + 1), x, y + 58);
-    }
-    g.fillStyle = '#f2f4f6'; g.fillRect(360 - 30, 150, 24 * 56 + 3 * 22 + 4, 26);   // strip label
-    g.fillStyle = '#4a525b'; g.font = '18px Consolas, monospace'; g.textAlign = 'left'; g.fillText('PATCH PANEL CAT6 · 24P', 360 - 20, 170);
-    g.fillStyle = '#41474f'; for (const x of [30, w - 30]) { g.beginPath(); g.arc(x, h / 2, 12, 0, 7); g.fill(); }
-  });
-  const mgr = mk(1024, 96, (g, w, h) => {
-    g.fillStyle = '#16181c'; g.fillRect(0, 0, w, h);
-    g.fillStyle = '#060708'; g.fillRect(60, 28, w - 120, 40);
-    g.fillStyle = '#2a2e34'; for (let x = 64; x < w - 64; x += 6) g.fillRect(x, 28, 3, 40);   // sikat (brush strip)
-    g.fillStyle = '#41474f'; for (const x of [20, w - 20]) { g.beginPath(); g.arc(x, h / 2, 7, 0, 7); g.fill(); }
-  });
-  return { blank, patch, mgr, mats: new Map() };
-}
-function fillMat(kind, rep = 1) {
-  fillTex ??= fillTextures();
-  const k = `${kind}:${rep}`;
-  if (!fillTex.mats.has(k)) {
-    let map = fillTex[kind];
-    if (rep !== 1) { map = map.clone(); map.repeat.set(1, rep); map.needsUpdate = true; }
-    fillTex.mats.set(k, new THREE.MeshStandardMaterial({ map, roughness: 0.7, metalness: 0.35 }));
-  }
-  return fillTex.mats.get(k);
-}
-function buildRackFill() {
-  racks.forEach((rg, r) => {
-    const occ = u => occupancy.has(slotKey(r, u));
-    if (![...Array(RACK_U).keys()].some(occ)) return;   // rak tanpa perangkat dibiarkan kosong
-    const fill = new THREE.Group(); fill.name = 'rackFill'; rg.add(fill);
-    const isNetAt = u => { const id = occupancy.get(slotKey(r, u)); const d = deviceIndex.get(id); return d && !isHost(d.node); };
-    const special = new Map();
-    let low = -1; for (let u = 0; u < RACK_U; u++) if (isNetAt(u)) { low = u; break; }
-    if (low > 0) { let u = low - 1; while (u >= 0 && (occ(u) || special.has(u))) u--; if (u >= 0) special.set(u, 'patch'); }
-    const panel = (u0, n, mat, z = 0.0025) => { const m = box(EAR_W, n * U - 0.0015, 0.004, mat); m.position.set(0, uY(u0) + (n - 1) * U / 2, FRONT_Z + z); m.receiveShadow = true; fill.add(m); return m; };
-    for (const [u, kind] of special) {
-      panel(u, 1, fillMat(kind));
-      if (kind === 'mgr') for (let i = 0; i < 5; i++) {        // jari D-ring
-        const f = box(0.012, 0.028, 0.03, M_MGR); f.position.set(-0.18 + i * 0.09, uY(u), FRONT_Z + 0.017); fill.add(f);
-      }
-    }
-  });
 }
 
 // --- simpan layout ke bridge (debounce)
