@@ -238,6 +238,7 @@ app.get('/api/status', wrap(async (req, res, pnet) => {
   const back = req.get('referer') || `${req.protocol}://${req.get('x-forwarded-host') || req.get('host')}/`;
   return {
     loggedIn: !!user, user, mode: CFG.mode, lab: res.locals.labPath || null,
+    topoUrl: `${CFG.mode === 'prod' ? '' : CFG.url}/legacy/topology`,   // tampilan topologi 2D bawaan PNETLab
     loginUrl: CFG.mode === 'prod' ? `/store/public/auth/login/offline?link=${encodeURIComponent(back)}` : './',
   };
 }));

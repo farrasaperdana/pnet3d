@@ -1099,6 +1099,8 @@ async function loadLab() {
   try {
     STATUS = await api('GET', '/api/status');
     $('#lnkPanel').style.display = STATUS.mode === 'prod' ? 'none' : '';
+    $('#lnkTopo').style.display = STATUS.topoUrl ? '' : 'none';   // demo tidak punya PNETLab
+    if (STATUS.topoUrl) $('#lnkTopo').href = STATUS.topoUrl;
     if (!STATUS.loggedIn) { showLogin(true); return; }
     showLogin(false);
     $('#labName').textContent = t('Memuat lab dari PNETLab…');

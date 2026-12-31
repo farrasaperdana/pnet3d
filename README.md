@@ -27,6 +27,7 @@ Everything you do in 3D changes the real PNETLab lab, using **your own PNETLab s
 - Ping packets animated along the cables, ⌁ Trace to highlight a whole path, cable colours per network or per function
   (trunk / access / routed / internet).
 - ⤓ Export the cable list (CSV) or a layered topology diagram (PNG).
+- ↗ 2D topology opens the standard PNETLab topology page in a new tab.
 - Rack edit mode (drag devices between slots/racks), rack names, automatic cable labels, tidy cable routing.
 - Design mode: create/open labs, add devices from the PNETLab template catalog, rename, change interface count, delete.
 - Two views: lab room, or an isometric raised-floor island whose desk monitors show the PNETLab server's live CPU/RAM

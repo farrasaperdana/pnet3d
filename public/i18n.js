@@ -48,6 +48,7 @@ const EN = {
   'server': 'server', 'Data server tidak tersedia': 'Server data unavailable', 'Memuat data server…': 'Loading server data…', '2 menit': '2 min',
   'Animasi paket saat ping di console': 'Animate packets when you ping in a console',
   'Tujuan {ip} belum dikenal. Ketik "show ip" di console perangkat tujuan agar paket digambar sampai tujuan.': 'Destination {ip} is not known yet. Type "show ip" in the destination device\'s console so the packet can be drawn all the way.',
+  '↗ Topologi 2D': '↗ 2D topology', 'Buka topologi 2D PNETLab di tab baru': 'Open the PNETLab 2D topology in a new tab',
   'Muat ulang topologi dari PNETLab': 'Reload topology from PNETLab',
   'Bantuan': 'Help',
   'Panel uji': 'Test panel',
